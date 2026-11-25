@@ -159,3 +159,18 @@ reached state 150 with finite posterior, prior and likelihood. Their
 operator reports included nu, zeta and the expanded joint rate/tree-time
 operator. The converted run also confirmed independent rate log columns
 and the _4param suffix on its .ops, .log and .trees outputs.
+
+SimulationStudy2 comparison
+---------------------------
+To check the four-rate implementation, we reran replicate 1 from each
+condition in simulationStudy2, fitting the four-rate model to the data
+simulated under the two-rate model. We compared the resulting accuracy
+with the original two-rate fits on the same datasets using maxRR and wRF.
+
+The two implementations generally agreed on both metrics, and their
+accuracy scores were highly correlated across conditions. In three
+conditions, the four-rate fits were substantially less accurate. Across
+the comparison, the two-rate fits showed a consistent and statistically
+significant accuracy advantage, with a very small overall difference.
+These results describe the first replicate of each condition under
+two-rate simulations.
