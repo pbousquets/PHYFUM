@@ -1,8 +1,8 @@
 Reflected MRCA-height proposal for the fixed-LCA model
 Date: 2026-10-09
-Updated: 2026-11-25
-Branch: reflected-root-height_AI
-Base: four-rate-params_AI head, 7bf5b2098
+Updated: 2026-11-30
+Branch: dev
+Original base: four-rate-params_AI at 7bf5b2098
 
 Implementation
 --------------
@@ -17,11 +17,8 @@ mrca_sampling=True in the createXML constructor.
 Added the same operator to examples/release/flipflop/sim1AbsoluteFourRates.xml.
 The original sim1Absolute.xml is unchanged.
 
-The existing BEAST RandomWalkOperator and parser already implement everything
-needed, so no production Java or core BEAST files were changed. New Java
+The implementation reuses BEAST's RandomWalkOperator and parser. Java
 regression tests exercise that operator in the fixed-LCA PHYFUM setting.
-No neoplasm changes are included: this branch starts directly from the
-requested four-rate branch, not neoplasm_AI.
 
 XML configuration (inside <operators>, example with fixed LCA height 45)
 ----------------------------------------------------------------------
@@ -59,9 +56,9 @@ The XML generator keeps them synchronized automatically.
 
 Adding the move to an existing XML
 ----------------------------------
-simulate/XMLgenerator/add_mrca_sampling.py adds the reflected move to an
-existing fixed-LCA PHYFUM XML. It uses only the Python standard library and
-APIs available in Python 3.6.8.
+simulate/XMLgenerator/add_mrca_sampling.py, added on 2026-11-09, adds the
+reflected move to an existing fixed-LCA PHYFUM XML. It uses only the Python
+standard library and APIs available in Python 3.6.8.
 
 Run from PHYFUM:
   python3 simulate/XMLgenerator/add_mrca_sampling.py analysis.xml
@@ -79,8 +76,9 @@ exactly as given, with the suffix still applied to names inside the XML.
 The script finds the likelihood's root parameter and reads its fixed
 cenancestorHeight, including through an idref. It uses the settings shown
 above and preserves the existing operators, rates, priors, data, and XML
-comments inside the document. XML formatting and quote style can change
-during serialization.
+comments inside the document. Comment preservation uses TreeBuilder
+callbacks compatible with Python 3.6.8. XML formatting and quote style can
+change during serialization.
 
 The input must define one cenancestorTreeLikelihood with heightRules=true,
 one operator schedule, a positive finite scalar LCA height, and an identified
@@ -172,8 +170,9 @@ The script passed a Python 3.6 grammar check using ast.parse with
 feature_version=(3,6). Tests ran under the installed Python 3 interpreter.
 Python 3.6.8 was unavailable for a runtime test.
 
-A converted copy of sim1AbsoluteFourRates.xml completed a 100-step BeastMain
-run with -beagle_off -seed 12345 and finite scores. The operator report
-confirmed that the reflected move was proposed and accepted. That run used
-the existing compiled build and a temporary XML with a shorter chain length.
-Temporary files were placed under /private/tmp/phyfum-add-mrca.2iLL0c/.
+A converted copy of the earlier sim1AbsoluteFourRates.xml, before that
+example included the reflected move, completed a 100-step BeastMain run with
+-beagle_off -seed 12345 and finite scores. The operator report confirmed that
+the reflected move was proposed and accepted. That run used the existing
+compiled build and a temporary XML with a shorter chain length. Temporary
+files were placed under /private/tmp/phyfum-add-mrca.2iLL0c/.
