@@ -99,6 +99,21 @@ Under this constant-size model, tree times depend on `Ne` and `g` only through t
 
 ## Sampling software and method choice
 
+### Production sampling decision
+
+Implement direct bounded-coalescent sampling as the production method, using BoundedCoalescent's `method="direct"`. Ordinary rejection from unbounded coalescent trees will be implemented only as a validation reference, not as an alternative production backend.
+
+With total age `H` and stem bounds `Bmin, Bmax`, the production algorithm is:
+
+1. Set `Cmin=H-Bmax` and `Cmax=H-Bmin`. Without explicit stem bounds, use `Bmin=0`, `Bmax=H`.
+2. Draw a crown directly from the coalescent conditional on `C<=Cmax`, using the package's direct sampler with bound date `-Cmax` and haploid time scale `Ne*g`.
+3. If `C<Cmin`, reject that bounded draw and repeat step 2. Use a finite attempt budget and report exhaustion. When `Cmin=0`, this additional rejection is unnecessary.
+4. Attach stem `B=H-C` and preserve all sampled crown branch lengths.
+
+Thus production uses a bounded coalescent plus an additional rejection step for the lower crown-height cutoff imposed by the maximum stem length. This samples the exact interval-conditioned distribution. Its acceptance probability must still be checked for narrow or extreme stem intervals.
+
+Separately, implement a small unbounded-coalescent rejection sampler in the validation tools to provide an independent distributional reference at tractable parameter settings. It will not be a user-selectable production mode. If the direct package fails numerical validation, revisit the production method before integration rather than silently switching algorithms.
+
 ### Preferred backend for fixed total age and stem bounds
 
 Use the authors' R package [BoundedCoalescent](https://github.com/DrJCarson/BoundedCoalescent) as the preferred production backend, subject to numerical and integration validation. It supplies direct bounded sampling and tree probabilities. Its dependencies include `ape` and `Rcpp`; the package declares development version `0.0.0.9000`, so a tested Git revision should be recorded rather than assuming a stable release. [Package dependencies](https://raw.githubusercontent.com/DrJCarson/BoundedCoalescent/master/DESCRIPTION)
@@ -107,9 +122,9 @@ For contemporaneous tips, the conceptual call uses sampling date `t=0`, count `l
 
 For a height interval, sample directly under its upper bound and reject draws below the lower bound. Writing `F(h)=P(C<=h)` for the unconditioned crown-height CDF, this remains exact for the interval, with conditional acceptance probability `(F(Cmax)-F(Cmin))/F(Cmax)`. If the upper bound is `H-Bmin`, reset the final stem to `H-C`; the package's initial stem would otherwise stop at `H-Bmin`.
 
-### Existing Python option and independent reference sampler
+### Unbounded rejection for validation only
 
-Reuse msprime to draw full, unscaled standard-coalescent trees, convert time with a fixed calibration, and accept only those satisfying the requested bound or interval. This is exact rejection sampling for those events. Use independent proposal randomness, a finite attempt budget, and an informative failure when acceptance is too low. Never rescue a failed run by rescaling the final tree.
+In the validation tools, reuse msprime to draw full, unscaled standard-coalescent trees, convert time with a fixed calibration, and accept only those satisfying the requested bound or interval. This is exact rejection sampling for those events. Use independent proposal randomness, a finite attempt budget, and an informative failure when acceptance is too low. Never rescue a failed run by rescaling the final tree.
 
 Keeping `msprime.simulate` initially is valid; its legacy interface remains supported. Migrating to `sim_ancestry` is optional, not the scientific fix. If migrated, explicitly set `ploidy=1` and `samples=n` to preserve the haploid time scale and exactly `n` tips. [msprime migration guidance](https://tskit.dev/msprime/docs/stable/legacy.html)
 
@@ -119,9 +134,9 @@ Stopping a simulation at `end_time` can leave several ancestral roots; stopping 
 
 An exact stem `b` at fixed total age would require exact `C=H-b`. Drawing a stem externally from a specified distribution would likewise require an exact-height conditional crown draw after selecting `B`. The inspected bounded-package interface supplies a bound, not a fixed-height option. These models are deferred following the user's choice of bounds for the first implementation; no exact-height sampler needs to be developed now.
 
-### Check feasibility before selecting rejection
+### Check feasibility of validation rejection
 
-For the constant-size model, `E[C] = 2*c*(1-1/n)`. Evaluate acceptance `p=F(Cmax)-F(Cmin)` using library probabilities or a stable pure-death matrix exponential, supplemented by a pilot where feasible. Expected proposals per accepted tree are `1/p`. This determines whether the existing msprime approach is practical for the user's parameter range.
+For the constant-size model, `E[C] = 2*c*(1-1/n)`. Evaluate acceptance `p=F(Cmax)-F(Cmin)` using library probabilities or a stable pure-death matrix exponential, supplemented by a pilot where feasible. Expected proposals per accepted tree are `1/p`. This determines which parameter settings are tractable for independent validation using msprime rejection; it does not select the production backend.
 
 For an exploratory example within the suggested scale, take `n=10`, `Ne=1000`, `g=5` years, and total age `H=50` years with no additional stem bounds. Then `c=5000` years and the unconditioned mean crown height is 9000 years. Integrating the waiting-time density over a simplex gives the upper bound
 
@@ -169,7 +184,7 @@ First repair the existing simulator independently of the population-size rescali
 4. **Repair existing batch entry points.** Update `final_combinations.py`, `run_all_new_combinations.py`, and `run_all_combinations.py` to call the simulation function with its current arguments, replacing the historical direct Click invocation. Explicitly use the identity division model (`fissionmodel="simple"`) and `fission_rate=0.0`. Verify that each entry point reaches a small simulation with these settings. Commit the initial fixes before proceeding.
 5. **Document the coalescent simulation contract.** Use `C` for MRCA/crown height, `H` for total origin-to-tip age, and `B` for the stem, with `H=C+B`. Keep total age fixed, make stem bounds optional, and use explicit `Ne` and `g` inputs with the required haploid convention `c=Ne*g`. Assume constant population size and contemporaneous sampling. Document compatibility with the intended PHYFUM analysis prior; conditioning on age changes the tree distribution even when `Ne` is unchanged.
 6. **Verify BoundedCoalescent in isolation.** Use a pinned R package installation and the intended Python environment, map package parameters to `c`, test tip counts and dates, and measure direct-sampler behavior over the validation grid above. For stem intervals, also measure acceptance after the upper-bound sampler and set a finite attempt budget. Keep msprime rejection as an independent reference wherever acceptance is manageable. Complete numerical validation before relying on this package for production output.
-7. **Replace the generation path.** Remove realized-height normalization. Preserve sampled node times, convert units only with a fixed multiplier, and attach the requested stem. Manipulate numeric tree branches through library objects rather than replacing numbers in Newick text. Preserve sufficient output precision. Keep methylation rates in inverse units of the final branch lengths. Connect R to the seeded pipeline using a recorded derived seed; tree rejections must not consume the methylation stream.
+7. **Replace the generation path.** Implement the production algorithm above: direct bounded draws followed, when needed, by rejection below `Cmin`. Keep unbounded rejection in validation tools only. Remove realized-height normalization. Preserve sampled node times, convert units only with a fixed multiplier, and attach the requested stem. Manipulate numeric tree branches through library objects rather than replacing numbers in Newick text. Preserve sufficient output precision. Keep methylation rates in inverse units of the final branch lengths. Connect R to the seeded pipeline using a recorded derived seed; tree rejections must not consume the methylation stream.
 8. **Extend validation and metadata for bounded sampling.** Require at least two tips, positive finite `Ne` and `g`, and compatible stem bounds. Record requested constraints, realized crown/stem/total ages, crypt count, generation duration, derived pairwise time scale, haploid convention, backend version or revision, seed, and proposal count where applicable. Preserve `--time` as total age and make stem bounds optional. If retaining `--root_limits`, explicitly distinguish its new bounds interpretation from the old uniform draw; do not silently migrate existing commands. Update the repaired batch callers for any new required settings, preserving their identity division model and zero fission rate.
 9. **Validate and document the coalescent change.** Run the distribution checks below and the existing regression checks, save the validation report in `dev/reports/`, document one reproducible command for the chosen model, and commit the implementation with a detailed message. Keep the CTMC and division biology unchanged unless scientific checks uncover a separate problem. Any proposed biological link between hidden fission events and `Ne` remains a separate decision.
 
