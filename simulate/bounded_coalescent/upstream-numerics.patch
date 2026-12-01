@@ -1,0 +1,304 @@
+--- a/src/FFBS.cpp
++++ b/src/FFBS.cpp
+@@ -1,0 +2,6 @@
++#include <algorithm>
++#include <cmath>
++#include <limits>
++#include <map>
++#include <utility>
++#include <vector>
+@@ -4 +10,28 @@
+-// Coalescent probabilities for the homochronous setting
++// A positive-term uniformization sum for the pure-death lineage process.
++// No alternating exponential sums are used, even for very rare coalescence.
++static std::vector<long double> uniformized_row(int i, long double dt_over_ne) {
++  const long double rate = static_cast<long double>(i) * (i - 1) / 2;
++  const long double x = rate * dt_over_ne;
++  std::vector<long double> state(i + 1, 0), result(i + 1, 0);
++  state[i] = 1;
++  long double weight = std::exp(-x);
++  for (int m = 0; m < 10000; ++m) {
++    bool converged = m > i && m > x;
++    for (int j = 1; j <= i; ++j) {
++      const long double increment = weight * state[j];
++      result[j] += increment;
++      if (increment > 1e-18L * result[j]) converged = false;
++    }
++    if (converged) return result;
++    // Descending lineage counts: read state[j+1] before it is updated.
++    for (int j = 1; j <= i; ++j) {
++      const long double death = static_cast<long double>(j) * (j - 1) / (2 * rate);
++      const long double incoming = j < i ? state[j + 1] * j * (j + 1) / (2 * rate) : 0;
++      state[j] = state[j] * (1 - death) + incoming;
++    }
++    weight *= x / (m + 1);
++  }
++  Rcpp::stop("Positive coalescent probability series did not converge: i=%d, tau=%g", i, static_cast<double>(dt_over_ne));
++}
++
++// Stable replacement for the upstream alternating-sum probability kernel.
+@@ -6,45 +39,30 @@
+-
+-  // Counters
+-  int k, l;
+-
+-  // Double copies of counters
+-  double dk, dl;
+-
+-  // Total and incremental probabilities
+-  double prob_total, prob_increment;
+-
+-  // Check that inputs are valid
+-  if (i <= 0 || j <= 0 || i < j || dt < 0 || ne <= 0) {
+-
+-    return 0.0;
+-
+-  }
+-
+-  if (i == 1 && j == 1) {
+-
+-    return 1.0;
+-
+-  }
+-
+-  if (j == 1) {
+-
+-    // Initialise total probability
+-    prob_total = 0.0;
+-
+-    for (k = 2; k <= i; ++k) {
+-
+-      dk = double(k);
+-
+-      // Initialise probability increment
+-      prob_increment = 1.0;
+-
+-      for (l = 2; l <= i; ++l) {
+-
+-        dl = double(l);
+-
+-        // Calculate coefficients
+-        if (l != k) {
+-
+-          prob_increment *= (dl * (dl - 1.0)) /
+-            (dl * (dl - 1.0) - dk * (dk - 1.0));
+-
++  if (i <= 0 || j <= 0 || i < j || dt < 0 || ne <= 0) return 0;
++  if (i == 1) return 1;
++  if (dt == 0) return i == j ? 1 : 0;
++  if (!std::isfinite(dt) || !std::isfinite(ne)) Rcpp::stop("Nonfinite coalescent probability input");
++  const double tau = dt / ne;
++  typedef std::pair<int, double> Key;
++  static std::map<Key, std::vector<double> > cache;
++  const Key key(i, tau);
++  auto found = cache.find(key);
++  if (found != cache.end()) return found->second[j];
++
++  const long double x = static_cast<long double>(i) * (i - 1) * tau / 2;
++  const int squarings = x > 8 ? static_cast<int>(std::ceil(std::log2(x / 8))) : 0;
++  std::vector<long double> row;
++  if (squarings == 0) {
++    row = uniformized_row(i, tau);
++  } else {
++    // Scaling and squaring keeps Poisson weights representable for long times.
++    const long double small_tau = std::ldexp(static_cast<long double>(tau), -squarings);
++    std::vector<std::vector<long double> > matrix(i + 1);
++    matrix[1] = std::vector<long double>(2, 0);
++    matrix[1][1] = 1;
++    for (int k = 2; k <= i; ++k) matrix[k] = uniformized_row(k, small_tau);
++    for (int s = 0; s < squarings; ++s) {
++      auto squared = matrix;
++      for (int a = 2; a <= i; ++a) {
++        for (int b = 1; b <= a; ++b) {
++          long double total = 0;
++          for (int k = b; k <= a; ++k) total += matrix[a][k] * matrix[k][b];
++          squared[a][b] = total;
+@@ -52 +69,0 @@
+-
+@@ -54,49 +71,14 @@
+-
+-      // Calculate exponential
+-      prob_increment *= 1.0 - std::exp(- ((dk * (dk - 1.0)) / (2.0 * ne)) * dt);
+-
+-      // Update total probability
+-      prob_total += prob_increment;
+-
+-    }
+-
+-  } else{
+-
+-    // Initialise total probability
+-    prob_total = 0.0;
+-
+-    for (k = j; k <= i; ++k) {
+-
+-      dk = double(k);
+-
+-      // Initialise probability increment
+-      prob_increment = (dk * (dk - 1.0)) / (double(j) * (double(j) - 1.0));
+-
+-      for (l = j; l <= i; ++l) {
+-
+-        dl = double(l);
+-
+-        // Calculate coefficients
+-        if (l != k) {
+-
+-          prob_increment *= (dl * (dl - 1.0)) /
+-            (dl * (dl - 1.0) - dk * (dk - 1.0));
+-
+-        }
+-
+-      }
+-
+-      // Calculate exponential
+-      prob_increment *= std::exp(- ((dk * (dk - 1.0)) / (2.0 * ne)) * dt);
+-
+-      // Update total probability
+-      prob_total += prob_increment;
+-
+-    }
+-
+-  }
+-
+-  return prob_total;
+-
+-}
+-
++      matrix.swap(squared);
++    }
++    row = matrix[i];
++  }
++  std::vector<double> result(i + 1, 0);
++  for (int k = 1; k <= i; ++k) {
++    result[k] = static_cast<double>(row[k]);
++    if (!std::isfinite(result[k]) || result[k] < 0 || result[k] > 1 + 1e-12)
++      Rcpp::stop("Invalid coalescent transition probability");
++  }
++  if (cache.size() >= 4096) cache.clear();
++  cache[key] = result;
++  return result[j];
++}
+@@ -263 +245,2 @@
+-// Determine loss of significant figures in probability calculations
++// Positive sums do not suffer cancellation. Never select the upstream
++// deterministic event-splitting approximation used after significance loss.
+@@ -265,108 +248,2 @@
+-
+-  // Counters
+-  int k, l;
+-
+-  // Double copies of counters
+-  double dk, dl;
+-
+-  // Total and incremental probabilities
+-  double prob_total, prob_increment, max_increment = 0.0;
+-
+-  // Check that inputs are valid
+-  if (i <= 0 || j <= 0 || i < j || dt < 0 || ne <= 0) {
+-
+-    return 1.0;
+-
+-  }
+-
+-  if (i == 1 && j == 1) {
+-
+-    return 1.0;
+-
+-  }
+-
+-  if (j == 1) {
+-
+-    // Initialise total probability
+-    prob_total = 0.0;
+-
+-    for (k = 2; k <= i; ++k) {
+-
+-      dk = double(k);
+-
+-      // Initialise probability increment
+-      prob_increment = 1.0;
+-
+-      for (l = 2; l <= i; ++l) {
+-
+-        dl = double(l);
+-
+-        // Calculate coefficients
+-        if (l != k) {
+-
+-          prob_increment *= (dl * (dl - 1.0)) /
+-            (dl * (dl - 1.0) - dk * (dk - 1.0));
+-
+-        }
+-
+-      }
+-
+-      // Calculate exponential
+-      prob_increment *= 1.0 - std::exp(- ((dk * (dk - 1.0)) / (2.0 * ne)) * dt);
+-
+-      if (max_increment < std::abs(prob_increment)) {
+-
+-        max_increment = std::abs(prob_increment);
+-
+-      }
+-
+-      // Update total probability
+-      prob_total += prob_increment;
+-
+-    }
+-
+-  } else{
+-
+-    // Initialise total probability
+-    prob_total = 0.0;
+-
+-    for (k = j; k <= i; ++k) {
+-
+-      dk = double(k);
+-
+-      // Initialise probability increment
+-      prob_increment = (dk * (dk - 1.0)) / (double(j) * (double(j) - 1.0));
+-
+-      for (l = j; l <= i; ++l) {
+-
+-        dl = double(l);
+-
+-        // Calculate coefficients
+-        if (l != k) {
+-
+-          prob_increment *= (dl * (dl - 1.0)) /
+-            (dl * (dl - 1.0) - dk * (dk - 1.0));
+-
+-        }
+-
+-      }
+-
+-      // Calculate exponential
+-      prob_increment *= std::exp(- ((dk * (dk - 1.0)) / (2.0 * ne)) * dt);
+-
+-      if (max_increment < std::abs(prob_increment)) {
+-
+-        max_increment = std::abs(prob_increment);
+-
+-      }
+-
+-      // Update total probability
+-      prob_total += prob_increment;
+-
+-    }
+-
+-  }
+-
+-  return prob_total / max_increment;
+-
+-}
++  return 1.0;
++}
+--- a/src/FullSampling.cpp
++++ b/src/FullSampling.cpp
+@@ -64 +64 @@
+-      z = (ne / (dl - 1.0)) * (1.0 - std::exp(((dl - 1.0) / ne) *
++      z = (ne / (dl - 1.0)) * (-std::expm1(((dl - 1.0) / ne) *
+@@ -68 +68 @@
+-        std::log(1.0 - ((dl - 1.0) / ne) * z * u(n, c));
++        std::log1p(- ((dl - 1.0) / ne) * z * u(n, c));

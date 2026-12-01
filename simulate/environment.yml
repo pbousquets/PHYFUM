@@ -1,4 +1,6 @@
 name: phyfum-simulator
+# Requires an external Rscript/C++ toolchain for the coalescent backend.
+# After activation: python simulate/install_bounded_coalescent.py
 channels:
   - conda-forge
   - nodefaults

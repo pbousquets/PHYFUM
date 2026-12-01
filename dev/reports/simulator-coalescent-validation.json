@@ -1,0 +1,458 @@
+{
+  "reference": "250-digit independent pure-death partial fractions; 350-digit difficult-case cross-check",
+  "pilot": {
+    "cases": 640,
+    "direct_draws": 12800,
+    "maximum_relative_probability_error": 4.639179679245305e-14,
+    "maximum_row_sum_error": 3.1086244689504383e-15,
+    "smallest_upper_bound_probability": 9.39923682377545e-162,
+    "minimum_acceptance_binomial_pvalue": 0.00302521784413771,
+    "higher_precision_case": {
+      "n": 50,
+      "age": 5,
+      "Ne": 1000,
+      "g": 10,
+      "scale": 10000,
+      "lower": 0.25,
+      "upper": 0.5,
+      "kind": "long_stem"
+    },
+    "reference_precisions": [
+      250,
+      350
+    ],
+    "backend": {
+      "backend": "BoundedCoalescent",
+      "backend_version": "0.0.0.9000",
+      "backend_revision": "ce23385190a730874d57d5435d49306b9d914f63",
+      "numerical_patch": "positive-uniformization-v1",
+      "r_version": "R version 4.6.1 (2026-06-24)",
+      "r_seed": 20261201,
+      "r_dependencies": {
+        "ape": "5.8.1",
+        "Rcpp": "1.1.2",
+        "jsonlite": "2.0.0"
+      }
+    }
+  },
+  "distributions": [
+    {
+      "n": 2,
+      "scale": 3000,
+      "lower": 0,
+      "upper": 5,
+      "count": 3000,
+      "root_cdf_maximum_error": 0.010481498637782694,
+      "simultaneous_cdf_tolerance": 0.05146997846583986,
+      "predicted_acceptance": 1.0,
+      "proposals": 3000,
+      "expected_proposals": 3000.0,
+      "proposal_standard_deviation": 0.0,
+      "analytic_two_tip_ks": {
+        "statistic": 0.011287966175625774,
+        "pvalue": 0.8349197460651789
+      }
+    },
+    {
+      "n": 2,
+      "scale": 3000,
+      "lower": 3,
+      "upper": 4,
+      "count": 3000,
+      "root_cdf_maximum_error": 0.02195851836497864,
+      "simultaneous_cdf_tolerance": 0.05146997846583986,
+      "predicted_acceptance": 0.24987501389236055,
+      "proposals": 11945,
+      "expected_proposals": 12006.002334000148,
+      "proposal_standard_deviation": 189.84738172368574,
+      "analytic_two_tip_ks": {
+        "statistic": 0.02276593324017223,
+        "pvalue": 0.08786351694866268
+      }
+    },
+    {
+      "n": 2,
+      "scale": 1,
+      "lower": 0,
+      "upper": 100,
+      "count": 3000,
+      "root_cdf_maximum_error": 0.0007273661986602065,
+      "simultaneous_cdf_tolerance": 0.05146997846583986,
+      "predicted_acceptance": 1.0,
+      "proposals": 3000,
+      "expected_proposals": 3000.0,
+      "proposal_standard_deviation": 0.0,
+      "analytic_two_tip_ks": {
+        "statistic": 0.016713590327650296,
+        "pvalue": 0.3677368185787755
+      }
+    },
+    {
+      "n": 4,
+      "scale": 3000,
+      "lower": 0,
+      "upper": 5,
+      "count": 3000,
+      "root_cdf_maximum_error": 0.01469638872683543,
+      "simultaneous_cdf_tolerance": 0.05146997846583986,
+      "predicted_acceptance": 1.0,
+      "proposals": 3000,
+      "expected_proposals": 3000.0,
+      "proposal_standard_deviation": 0.0,
+      "interval_means": [
+        {
+          "mean": 1.2441636726471346,
+          "expected": 1.2506246525588969,
+          "standard_error": 0.017816627352758546,
+          "z": 0.3626376521121972
+        },
+        {
+          "mean": 1.2494188721396668,
+          "expected": 1.2497910882842285,
+          "standard_error": 0.017910560966306385,
+          "z": 0.02078193671665783
+        },
+        {
+          "mean": 1.243801902367665,
+          "expected": 1.2485424769492146,
+          "standard_error": 0.017779007809088577,
+          "z": 0.2666388716656208
+        }
+      ],
+      "crown_mean": {
+        "mean": 3.7373844471544664,
+        "expected": 3.7489582177923397,
+        "standard_error": 0.017721817417779638,
+        "z": 0.6530803452619829
+      },
+      "total_crown_branch_length": {
+        "mean": 11.211791571183928,
+        "expected": 11.244792477767337,
+        "standard_error": 0.060761443291182216,
+        "z": 0.5431224934085436
+      },
+      "maximum_joint_lineage_count_z": 2.1534533079518674,
+      "pairwise_distance": {
+        "mean": 5.940539459344782,
+        "expected": 5.969653048326474,
+        "standard_error": 0.050771384397247786,
+        "z": 0.5734251552784086
+      },
+      "pairwise_distance_cdf_maximum_error": 0.009833060335138227,
+      "first_merger_pair_minimum_binomial_pvalue": 0.1112875198132667,
+      "balanced_topology": {
+        "count": 1002,
+        "expected": 1000.0,
+        "pvalue": 0.9382638645084654
+      }
+    },
+    {
+      "n": 4,
+      "scale": 100,
+      "lower": 30,
+      "upper": 40,
+      "count": 3000,
+      "root_cdf_maximum_error": 0.0181285534862477,
+      "simultaneous_cdf_tolerance": 0.05146997846583986,
+      "predicted_acceptance": 0.4764651645895179,
+      "proposals": 6385,
+      "expected_proposals": 6296.367967602724,
+      "proposal_standard_deviation": 83.17681103257382,
+      "interval_means": [
+        {
+          "mean": 14.172032398775313,
+          "expected": 14.229608129108318,
+          "standard_error": 0.16458832124497447,
+          "z": 0.3498166206295314
+        },
+        {
+          "mean": 11.811815549340215,
+          "expected": 11.78830397324174,
+          "standard_error": 0.1564286348966191,
+          "z": 0.15030225197588118
+        },
+        {
+          "mean": 9.298603665615468,
+          "expected": 9.210362395852501,
+          "standard_error": 0.13481173423821324,
+          "z": 0.6545518478906637
+        }
+      ],
+      "crown_mean": {
+        "mean": 35.282451613731,
+        "expected": 35.22827449820256,
+        "standard_error": 0.05250992057754691,
+        "z": 1.0317500946974463
+      },
+      "total_crown_branch_length": {
+        "mean": 100.97392610803317,
+        "expected": 100.66557776135187,
+        "standard_error": 0.29220208991621766,
+        "z": 1.0552571570234532
+      },
+      "maximum_joint_lineage_count_z": 1.4887469170373728,
+      "pairwise_distance": {
+        "mean": 54.39252950773525,
+        "expected": 53.87857377945048,
+        "standard_error": 0.42112311303816424,
+        "z": 1.2204405609012328
+      },
+      "pairwise_distance_cdf_maximum_error": 0.016906446698243927,
+      "first_merger_pair_minimum_binomial_pvalue": 0.18593615293681692,
+      "balanced_topology": {
+        "count": 963,
+        "expected": 1000.0,
+        "pvalue": 0.15744970621356785
+      }
+    },
+    {
+      "n": 10,
+      "scale": 3000,
+      "lower": 0,
+      "upper": 5,
+      "count": 3000,
+      "root_cdf_maximum_error": 0.014907799812235778,
+      "simultaneous_cdf_tolerance": 0.05146997846583986,
+      "predicted_acceptance": 1.0,
+      "proposals": 3000,
+      "expected_proposals": 3000.0,
+      "proposal_standard_deviation": 0.0,
+      "interval_means": [
+        {
+          "mean": 0.4853923996371865,
+          "expected": 0.501174459417024,
+          "standard_error": 0.007975961136158706,
+          "z": 1.978703194564244
+        },
+        {
+          "mean": 0.49541774357419344,
+          "expected": 0.501022333531027,
+          "standard_error": 0.00820809274917016,
+          "z": 0.6828126981630629
+        },
+        {
+          "mean": 0.5122885786551636,
+          "expected": 0.5007943033303615,
+          "standard_error": 0.008511366149241065,
+          "z": 1.3504618557418184
+        },
+        {
+          "mean": 0.5011785781229179,
+          "expected": 0.5004905588272222,
+          "standard_error": 0.008266692293839004,
+          "z": 0.08322788259682733
+        },
+        {
+          "mean": 0.5039531027234109,
+          "expected": 0.5001113528027542,
+          "standard_error": 0.008203199896943049,
+          "z": 0.468323333445563
+        },
+        {
+          "mean": 0.5141592929425461,
+          "expected": 0.4996570003222475,
+          "standard_error": 0.008376044028916573,
+          "z": 1.7314011925238726
+        },
+        {
+          "mean": 0.49906100212914223,
+          "expected": 0.49912787813215614,
+          "standard_error": 0.008149130193741822,
+          "z": 0.008206520379963226
+        },
+        {
+          "mean": 0.4882155936938705,
+          "expected": 0.49852442394094476,
+          "standard_error": 0.00792478140436322,
+          "z": 1.300834650328451
+        },
+        {
+          "mean": 0.49698263554171973,
+          "expected": 0.4978471355861319,
+          "standard_error": 0.008077383260556624,
+          "z": 0.10702724094245994
+        }
+      ],
+      "crown_mean": {
+        "mean": 4.49664892702015,
+        "expected": 4.498749445889869,
+        "standard_error": 0.008085983583762429,
+        "z": 0.25977283381297744
+      },
+      "total_crown_branch_length": {
+        "mean": 26.991173617865652,
+        "expected": 26.967527242344016,
+        "standard_error": 0.08064821838399519,
+        "z": 0.29320394170454434
+      },
+      "maximum_joint_lineage_count_z": 2.059997042012009,
+      "pairwise_distance": {
+        "mean": 7.355484532042823,
+        "expected": 7.279631345943756,
+        "standard_error": 0.042267643983922014,
+        "z": 1.7945922447894338
+      },
+      "pairwise_distance_cdf_maximum_error": 0.018439316865925787,
+      "first_merger_pair_minimum_binomial_pvalue": 0.03507065868624334
+    },
+    {
+      "n": 10,
+      "scale": 100,
+      "lower": 59,
+      "upper": 60,
+      "count": 3000,
+      "root_cdf_maximum_error": 0.009275771808593403,
+      "simultaneous_cdf_tolerance": 0.05146997846583986,
+      "predicted_acceptance": 0.05956472992076834,
+      "proposals": 50616,
+      "expected_proposals": 50365.37568441143,
+      "proposal_standard_deviation": 891.735188789936,
+      "interval_means": [
+        {
+          "mean": 14.432841431161995,
+          "expected": 14.560321185425469,
+          "standard_error": 0.18560752423240512,
+          "z": 0.6868242803769773
+        },
+        {
+          "mean": 12.16603729733195,
+          "expected": 11.885810990827022,
+          "standard_error": 0.17197749115432584,
+          "z": 1.6294359489955856
+        },
+        {
+          "mean": 9.193540264895434,
+          "expected": 9.165626642249121,
+          "standard_error": 0.14311523224513054,
+          "z": 0.19504298884483545
+        },
+        {
+          "mean": 6.912451813296668,
+          "expected": 6.911720025745339,
+          "standard_error": 0.1142093091605001,
+          "z": 0.006407424724902985
+        },
+        {
+          "mean": 5.315778699994804,
+          "expected": 5.2267923703343095,
+          "standard_error": 0.09104043061303298,
+          "z": 0.9774374864144785
+        },
+        {
+          "mean": 3.916069438414047,
+          "expected": 4.016778567941788,
+          "standard_error": 0.07221555072044827,
+          "z": 1.3945629234012715
+        },
+        {
+          "mean": 3.0750329807500214,
+          "expected": 3.151341290974315,
+          "standard_error": 0.054925822206189794,
+          "z": 1.3892975500272793
+        },
+        {
+          "mean": 2.457646809104326,
+          "expected": 2.524043084340663,
+          "standard_error": 0.04446676981482906,
+          "z": 1.4931661443551651
+        },
+        {
+          "mean": 2.0329312263534653,
+          "expected": 2.060242463134036,
+          "standard_error": 0.03633323714780798,
+          "z": 0.7516874059271238
+        }
+      ],
+      "crown_mean": {
+        "mean": 59.502329961302706,
+        "expected": 59.50267662097207,
+        "standard_error": 0.005264875725850177,
+        "z": 0.0658438465430894
+      },
+      "total_crown_branch_length": {
+        "mean": 263.0557705407258,
+        "expected": 264.0069289568544,
+        "standard_error": 0.6932293133895328,
+        "z": 1.372068949995645
+      },
+      "maximum_joint_lineage_count_z": 2.43872464949908,
+      "pairwise_distance": {
+        "mean": 81.97303259067144,
+        "expected": 82.63560040314012,
+        "standard_error": 0.7414729063166404,
+        "z": 0.8935833080672747
+      },
+      "pairwise_distance_cdf_maximum_error": 0.00839875298810433,
+      "first_merger_pair_minimum_binomial_pvalue": 0.06279731851676972
+    },
+    {
+      "n": 25,
+      "scale": 3000,
+      "lower": 2.5,
+      "upper": 5,
+      "count": 3000,
+      "root_cdf_maximum_error": 0.005694274592113219,
+      "simultaneous_cdf_tolerance": 0.05146997846583986,
+      "predicted_acceptance": 0.9999999350216543,
+      "proposals": 3000,
+      "expected_proposals": 3000.00019493505,
+      "proposal_standard_deviation": 0.013961914712722045
+    },
+    {
+      "n": 50,
+      "scale": 3000,
+      "lower": 0,
+      "upper": 0.5,
+      "count": 3000,
+      "root_cdf_maximum_error": 0.005311683910005249,
+      "simultaneous_cdf_tolerance": 0.05146997846583986,
+      "predicted_acceptance": 1.0,
+      "proposals": 3000,
+      "expected_proposals": 3000.0,
+      "proposal_standard_deviation": 0.0
+    },
+    {
+      "n": 50,
+      "scale": 10000,
+      "lower": 2.95,
+      "upper": 3,
+      "count": 3000,
+      "root_cdf_maximum_error": 0.02155693444257012,
+      "simultaneous_cdf_tolerance": 0.05146997846583986,
+      "predicted_acceptance": 0.5602154543169083,
+      "proposals": 5377,
+      "expected_proposals": 5355.082543479655,
+      "proposal_standard_deviation": 64.83738997687874
+    }
+  ],
+  "unconditioned_limit": {
+    "expected_crown_height": 4.5,
+    "crown": {
+      "mean": 4.6284255746364025,
+      "expected": 4.5,
+      "standard_error": 0.06105806043275267,
+      "z": 2.103335312752788
+    },
+    "waiting_times": [
+      {
+        "mean": 3.0680257919114933,
+        "expected": 3.0,
+        "standard_error": 0.05740079016352536,
+        "z": 1.1851020119705502
+      },
+      {
+        "mean": 1.047900726168696,
+        "expected": 1.0,
+        "standard_error": 0.019277761542731753,
+        "z": 2.484765986056913
+      },
+      {
+        "mean": 0.5124990565562134,
+        "expected": 0.5,
+        "standard_error": 0.009373124294549924,
+        "z": 1.3334994995725267
+      }
+    ]
+  },
+  "status": "passed"
+}
