@@ -2,9 +2,9 @@
 
 Date: 2026-11-13. Updated: 2026-12-01. Reviewed source: `a9efe9889`.
 
-The simulator's height rescaling does change the intended coalescent distribution: it removes the effect of effective population size on the time scale. The first implementation will sample a coalescent conditional on a fixed total origin-to-tip age and optional minimum/maximum stem bounds. It will preserve sampled crown times and attach the remaining duration as the stem. The preferred sampler is the authors' R package BoundedCoalescent, with numerical validation over the intended parameter range before integration.
+The simulator now samples a coalescent conditional on a fixed total origin-to-tip age and optional minimum/maximum stem bounds. It preserves sampled crown times and attaches the remaining duration as the stem. The backend is the authors' R package BoundedCoalescent at a pinned revision, with a focused numerical stability patch validated over the intended parameter range. The former realized-height rescaling, which removed the population-size time scale, has been removed.
 
-Implementation steps 1–4 are complete on `simulator_AI`: reproducible random streams, time/tree validation, external-tree traversal and label preservation, and repaired batch callers. The coalescent replacement in steps 5–9 remains planned. The original review below describes the source before those repairs; the implementation record at the end documents the current behavior and checks.
+Implementation steps 1–9 are complete on `simulator_AI`. The original review and implementation sequence below retain the rationale and requirements; the implementation records at the end document the completed changes and checks. Distribution results are saved in `dev/reports/simulator-coalescent-validation.json`.
 
 ## Confirmed requirements
 
@@ -193,7 +193,7 @@ At the original review, the default `python3` interpreter was Python 3.14 and la
 
 No additional biological estimate is required to finalize this plan. Use the named biological test baseline `Ne=10000`, `g=0.3` years alongside the exploratory validation grid, and record the actual values for every run. Both parameters remain configurable; sensitivity analyses should cover uncertainty in their calibration and the possible overestimate of effective population size.
 
-The remaining implementation work starts at step 5. It includes checking the downstream population-size convention and validating the R package in the strongly conditioned regime before integrating bounded sampling.
+The population-size conversion, isolated R package validation, production integration, and distribution checks are now recorded under steps 5–9 below.
 
 ## Implementation record: steps 1–4 (2026-12-01)
 
@@ -206,14 +206,13 @@ The repairs are confined to the Python simulator and its three existing batch en
 
 ### Python environment
 
-At the user's request, native Apple Silicon Miniforge was installed at `/Users/diego/miniforge3`; the existing Intel Anaconda installation could not execute. The official Miniforge `26.9.4-2` installer was checked against its published SHA256. The environment is `/Users/diego/miniforge3/envs/phyfum-simulator`, and activation was verified to select its ARM64 Python. No shell startup files were changed. In a new terminal, use:
+At the user's request, native Apple Silicon Miniforge was installed at `/Users/diego/miniforge3`; the existing Intel Anaconda installation could not execute. The official Miniforge `26.9.4-2` installer was checked against its published SHA256. The environment is `/Users/diego/miniforge3/envs/phyfum-simulator`, and activation was verified to select its ARM64 Python. Conda was subsequently initialized in the user's Bash profile, with automatic base activation disabled. In a new terminal, use:
 
 ```bash
-source "$HOME/miniforge3/etc/profile.d/conda.sh"
 conda activate phyfum-simulator
 ```
 
-`simulate/environment.yml` records the tested direct dependency versions, all installed from conda-forge: Python 3.12.16, NumPy 2.5.5, SciPy 1.18.1, pandas 3.1.2, Biopython 1.88, msprime 1.4.5, Click 8.5.1, Matplotlib 3.11.2, seaborn 0.13.2, and tqdm 4.70.1. Recreate it with a working Conda installation using `conda env create -f simulate/environment.yml`. R/BoundedCoalescent installation and numerical evaluation remain part of step 6.
+`simulate/environment.yml` records the tested direct dependency versions, all installed from conda-forge: Python 3.12.16, NumPy 2.5.5, SciPy 1.18.1, pandas 3.1.2, Biopython 1.88, msprime 1.4.5, Click 8.5.1, Matplotlib 3.11.2, seaborn 0.13.2, and tqdm 4.70.1. Recreate it with a working Conda installation using `conda env create -f simulate/environment.yml`. The R backend setup is documented below; production tree generation no longer imports msprime.
 
 ### Validation of initial repairs
 
@@ -228,3 +227,73 @@ The new tests check reproducibility of latent states and noisy observations for 
 Time/tree checks cover nonfinite and nonpositive ages, negative/reversed/out-of-age/malformed stem limits, missing versus explicit zero stems, invalid branch lengths, unary nodes, polytomies, and zero crowns. Newick round trips preserve named and numeric roots/internal nodes, the tip `0`, and the explicit zero stem. Each batch test executes the actual script loop, checks its identity-division/zero-fission arguments, then runs a real 12-site simulation with reduced settings before stopping the batch. The historical imported-tree path is exercised using a temporary input tree rather than requiring the user's full simulation dataset. Large batch grids and BEAST MCMC analyses are not part of these initial-repair checks.
 
 An additional subprocess smoke check ran each division model twice with 16 sites, four generated tips, all random parameter options, hidden-fission rate 4, and seed 2026. Each pair produced identical Newick, beta CSV, and realized-parameter JSON across independent Python processes. A separate imported-tree CLI run with seed `0` preserved root `042`, internal label `007`, tip `0`, and an explicit zero stem. These runs also exercised the tree and data PDF output paths. `git diff --check` passed.
+
+## Implementation record: steps 5–9 (2026-12-01)
+
+### Simulation contract and migration
+
+`--time` is the fixed total origin-to-tip age `H`, now accepting a positive finite number of years. Generated trees have constant population size and contemporaneous tips at date zero. `--eff_pop_size` is a positive finite haploid effective crypt count `Ne`; `--generation_time` is a positive finite, fixed number of years per effective crypt generation `g`. Defaults are `Ne=10000`, `g=0.3`, hence `c=3000` years. Neither methylation nor hidden-fission rates are converted using `g`: both remain rates per year.
+
+Without `--stem_bounds`, the crown is sampled conditional on `0<C<=H`. With `--stem_bounds min,max`, require `0<=min<max<=H` and condition on `H-max<=C<=H-min`. Each proposal comes directly from the upper-bounded coalescent; only proposals younger than the lower MRCA-height cutoff are rejected. `--max_tree_attempts` (default 10000) limits bounded proposals. Exhaustion reports the proposal count, accepted count, and predicted acceptance probability. No unbounded rejection sampler is used in production or validation. The Python bridge also enforces a subprocess timeout, and numerical failures are reported rather than repairing or rescaling sampled branches.
+
+Only the final stem is assigned, using `B=H-C`. All sampled crown branches retain their R double values through 17-significant-digit Newick output. Generated output is checked for the requested tip count, binary topology, finite nonnegative branches, and common origin-to-tip age. The comparison tolerance for serialized times is relative `1e-12`; input bounds are neither clipped nor expanded by a tolerance. Equal stem bounds fail with an explicit message that exact stems are unsupported.
+
+The legacy `--root_limits` option now fails on generated-tree runs with a migration message. It is not silently reinterpreted. For example, an old command using `--time 50 --root_limits 10,20` must deliberately change to `--time 50 --stem_bounds 10,20 --generation_time 0.3`. The new command allows stems between 10 and 20 years, sets the crown interval to 30–40 years, and does not draw a uniform stem. Python callers retain the historical positional slot as `root_limits=None` and pass `stem_bounds` and `generation_time` as keywords. All three batch scripts have been migrated explicitly, retaining identity division and zero hidden fission.
+
+Each generated run records a `coalescent` object in its parameter JSON: requested tip count, `Ne`, `g`, `c`, haploid convention, units, requested total age, stem/crown intervals, realized crown/stem/total age, total crown branch length, backend version/revision, numerical patch identifier, R and R-dependency versions, derived R seed, bounded proposal count, upper-bound probability, interval probability, and predicted acceptance. `sampler_likelihood` is the upstream accepted upper-bounded-draw diagnostic, not a density renormalized for the final lower cutoff. The master seed and legacy realized `tree_time`/`root_height` fields remain available. Imported Newick trees continue to use their supplied branches and explicit stem without invoking R.
+
+### Isolated package evaluation and numerical fix
+
+The tested source is [BoundedCoalescent revision ce23385190a730874d57d5435d49306b9d914f63](https://github.com/DrJCarson/BoundedCoalescent/tree/ce23385190a730874d57d5435d49306b9d914f63), version `0.0.0.9000`. The unchanged source was first built into a temporary R library and evaluated before integration. At `c=3000`, `Cmax=5`, it returned `P(C<=5)=-1.5291655203371335e-16` for 10 tips and `-3.2150707008497573e-17` for 50 tips. The 50-tip transition row included a probability near `-0.003322107` and summed to `1.006672`. All 100 tested original 10-tip draws had zero likelihood diagnostics, reflecting the package's significance-loss fallback. Those outputs were not accepted for production use.
+
+`simulate/bounded_coalescent/upstream-numerics.patch` is a focused patch to the upstream probability calculations, leaving its direct sampler and topology algorithm in place. It replaces alternating exponential sums with the positive uniformization series `exp(Qt) = sum_m Poisson(m;lambda*t) (I+Q/lambda)^m` for the pure-death lineage generator. Scaling and squaring keep the Poisson mean at most 8; a bounded cache reuses transition rows during the direct sampler's dyadic interval splitting. The cancellation-triggered deterministic splitting fallback is disabled because this positive probability kernel supplies its normalizers directly. Two inverse-CDF expressions use `expm1` and `log1p` to retain precision for short intervals. The upstream GPL (>=3) license applies to its patched sources.
+
+Independent 250-digit partial-fraction calculations, increased to 350 digits for the most strongly conditioned case, validate the replacement. The preliminary isolated pilot checked 640 parameter/interval combinations and 12800 direct upper-bounded draws before the production path was changed. The final repeat additionally checked representative non-root transitions, normalized probability rows, and binomial acceptance counts at each lower cutoff. Its maximum relative probability error was `4.64e-14`, maximum row-sum error `3.11e-15`, and smallest tested upper-bound probability `9.39923682377545e-162`. The independent crown probability for 50 tips, `c=3000`, and a 5-year bound is `2.0107338178992404e-87`.
+
+### Backend installation and a reproducible command
+
+The tested runtime is system R 4.6.1 with `ape` 5.8-1, `Rcpp` 1.1.2, and `jsonlite` 2.0.0. The patched package is installed in `/Users/diego/miniforge3/envs/phyfum-simulator/lib/phyfum-r-library`. The bridge checks its recorded upstream revision and numerical patch before sampling, and records actual dependency versions. No additional Python dependency was needed.
+
+For a recreated Conda environment, make `Rscript` and an R-compatible C++ compiler available, then run:
+
+```bash
+conda activate phyfum-simulator
+python simulate/install_bounded_coalescent.py
+```
+
+The installer downloads the pinned source, applies the tracked patch, installs missing R dependencies into the environment's private library, builds the package, and checks its recorded revision. `--library` and `--rscript` select alternatives. An optional `--source` exports the pinned commit from an existing Git clone; that path was used here with the existing clean upstream clone in the neighboring boundedCoalescent project. The default download/build path was independently verified in a temporary library, including a successful bounded draw. The simulation CLI exposes matching `--r_library` and `--rscript` settings.
+
+Example from the repository root (the backend is already installed on this machine):
+
+```bash
+conda activate phyfum-simulator
+python simulate/flipflopphylogenysimulate.py \
+  --random_tree --samples 10 --nSites 100 --nCells 5 \
+  --eff_pop_size 10000 --generation_time 0.3 --time 50 \
+  --stem_bounds 10,20 --seed 20261201 \
+  --fissionmodel simple --fission_rate 0 \
+  --directory /private/tmp --output bounded-example
+```
+
+This exact example completed successfully: crown height `37.97415624768918` years, stem `12.02584375231082` years, and total age `50` years, with one bounded proposal.
+
+### Compatibility with the PHYFUM analysis prior
+
+Only the relevant legacy coalescent classes were read to check the required conversion. `ConstantPopulation.getIntensity(t)` returns `t/N0`, the XML parser passes the population parameter directly to that model, and `Coalescent.calculateLogLikelihood` uses hazard `choose(k,2)/N0` without another factor of two. With the XML's `units="years"`, the matching numerical value of `constant.popSize` is therefore `Ne*g`, or **3000** for the biological baseline. The XML generator's `--popSize 3000` sets that initial value; it does not fix the parameter, alter its hyperprior, or impose the simulator's conditioning.
+
+Matching that time scale alone does not make an unbounded analysis prior identical to this simulation distribution. The bounded crown density includes a normalizer `F(Cmax;c)-F(Cmin;c)` that depends on `c`; a height restriction by itself does not add that normalization when population size is inferred. Existing XML/BEAST priors have not been modified. Prior-matched inference studies must account for this conditioning explicitly; the simulator records the constraints and their probability so the distinction is auditable. The stem's extra duration is not another coalescent waiting time.
+
+### Distribution and regression evidence
+
+Run the full scientific validation with:
+
+```bash
+python simulate/validate_bounded_coalescent.py \
+  --output dev/reports/simulator-coalescent-validation.json
+```
+
+The saved report contains the 640-case pilot summary and ten selected distribution checks with 3000 accepted trees each, spanning two-tip analytic cases, 4–50 tips, broad/narrow intervals, and strong conditioning. Lower-cutoff proposal counts are checked against negative-binomial sampling uncertainty. Conditional root and pairwise-distance CDFs use a simultaneous Dvoretzky–Kiefer–Wolfowitz allowance; mean waiting times, crown heights, and total branch lengths use six standard errors. Joint lineage counts at two dates are compared with independent conditional transition probabilities, so dependent intervals are not tested as independent exponentials. First-merger pairs are checked for exchangeability, and four-tip balanced topologies against probability `1/3`. These tests use fixed seeds and sampling uncertainty, not exact Monte Carlo agreement.
+
+All checks passed. The maximum root-CDF discrepancy over the ten selected cases was approximately `0.02196`, below the simultaneous allowance `0.05147`. The narrow 10-tip interval `[59,60]` at `c=100` predicted acceptance `0.05956473` and required 50616 proposals for 3000 accepted trees. The effectively unbounded limit at four tips and `c=3` produced mean crown height `4.62843` versus expectation `4.5` (standard error `0.06106`); its lineage waiting times also agreed with the haploid exponential means. An additional 3000 trees were used for this limit check, bringing the final pilot/distribution validation to **45800 accepted or pilot trees**, with lower-cutoff rejected bounded proposals additional to that count.
+
+The Python suite passes **34 tests**, covering the previous methylation/division regressions, all three batch callers, validation and migration errors, 50-tip strong conditioning, equal-product equivalence, changes to the population/generation time scale, backend setup errors, exact-stem rejection, attempt-budget exhaustion, metadata, and stem/label precision through Newick. Separate Python/R process smoke runs repeat all four division models with random parameter options, hidden fission, stem bounds, and seed 2026, comparing Newick, beta CSV, and parameter JSON byte for byte. Large simulation grids and BEAST MCMC analyses were not run; the CTMC and division formulas are unchanged.

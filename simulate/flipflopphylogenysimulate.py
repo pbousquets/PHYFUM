@@ -13,8 +13,7 @@ import os
 import json
 from io import StringIO
 
-import msprime
-import re
+import bounded_coalescent
 
 
 ## Custom click to allow grouping arguments
@@ -76,19 +75,6 @@ def read_newick_tree(source):
     return trees[0]
 
 
-def validate_time_inputs(time, root_limits):
-    """Validate the legacy uniform stem draw without changing its meaning."""
-    if not np.isfinite(time) or time <= 0:
-        raise ValueError("time must be finite and positive")
-    try:
-        low, high = map(float, root_limits.split(","))
-    except (AttributeError, TypeError, ValueError) as error:
-        raise ValueError("root_limits must contain two numbers: 'min,max'") from error
-    if not np.all(np.isfinite([low, high])) or not 0 <= low <= high < time:
-        raise ValueError("root_limits must be finite and satisfy 0 <= min <= max < time for a positive crown height")
-    return low, high
-
-
 def validate_tree(tree):
     """Require an explicit stem and branch lengths for a binary crown."""
     if tree.root.branch_length is None:
@@ -103,31 +89,22 @@ def validate_tree(tree):
         raise ValueError("The tree must have at least two tips and a positive crown height")
 
 
-# Random tree
-def generate_random_tree(k, N, t, root_height, seed):
-    # Simulate the coalescent tree using msprime
-    ts = msprime.simulate(sample_size=k, Ne=N, mutation_rate=0, random_seed=seed)
-    tree = next(ts.trees())
-
-    # Get the tree in Newick format
-    newick = tree.newick()
-
-    # Calculate the generation time in years
-    total_length_generations = tree.time(tree.root)
-    generation_time = t / total_length_generations
-
-    # Convert the branch lengths from number of generations to years
-    branch_lengths = re.findall(r":(\d+(?:\.\d+)?)", newick)
-    for i, length in enumerate(branch_lengths):
-        length = float(length)
-        length *= generation_time
-        newick = newick.replace(f":{branch_lengths[i]}", f":{length:.6f}", 1)
-
-    # Add the root height
-    newick = newick[:-1] + f":{root_height:.6f};"
-
-    # Print the modified Newick string
-    return newick
+def generate_random_tree(samples, eff_pop_size, time, seed, *, generation_time=0.3,
+                         stem_bounds=None, max_attempts=10000, r_library=None, rscript="Rscript"):
+    """Sample a bounded crown and residual stem at a fixed origin age in years."""
+    newick, metadata = bounded_coalescent.sample_tree(
+        samples, eff_pop_size, generation_time, time, stem_bounds, seed,
+        max_attempts, r_library, rscript,
+    )
+    tree = read_newick_tree(StringIO(newick))
+    validate_tree(tree)
+    depths = tree.depths()
+    tip_ages = np.array([depths[tip] for tip in tree.get_terminals()])
+    if len(tip_ages) != samples or not np.allclose(tip_ages, time, rtol=1e-12, atol=0):
+        raise ValueError("Bounded sampler output did not preserve the tip count or total origin-to-tip age")
+    if not np.isclose(tree.root.branch_length, metadata["stem_duration_years"], rtol=1e-12, atol=0):
+        raise ValueError("The bounded sampler's stem was not preserved through Newick output")
+    return tree, metadata
 
 
 def generate_state_var(S):
@@ -565,6 +542,11 @@ def simulate_fcpgs(
     no_tree,
     *,
     random_parameters=None,
+    generation_time=0.3,
+    stem_bounds=None,
+    max_tree_attempts=10000,
+    r_library=None,
+    rscript="Rscript",
 ):
     seed = get_random_seed() if seed is None else seed
     arguments = locals().copy()
@@ -590,17 +572,18 @@ def simulate_fcpgs(
         raise ValueError("fission_rate must be finite and nonnegative")
 
     if random_tree:
-        low_limit, high_limit = validate_time_inputs(time, root_limits)
-        root_height = float(streams["tree"].uniform(low_limit, high_limit))
-        tree_time = time - root_height
-
-        arguments["tree_time"] = tree_time
-        arguments["root_height"] = root_height
-
-        tree_seed = int(streams["tree"].integers(1, 2**32))
+        if root_limits is not None:
+            raise ValueError("root_limits used a uniform stem draw and has been retired. Use --stem_bounds min,max (or stem_bounds in Python) for allowed stem durations; the stem is no longer uniform")
+        tree_seed = int(streams["tree"].integers(1, 2**31))
         arguments["tree_seed"] = tree_seed
-        newick = generate_random_tree(samples, eff_pop_size, tree_time, root_height, tree_seed)
-        tree = read_newick_tree(StringIO(newick))
+        tree, coalescent_metadata = generate_random_tree(
+            samples, eff_pop_size, time, tree_seed, generation_time=generation_time,
+            stem_bounds=stem_bounds, max_attempts=max_tree_attempts,
+            r_library=r_library, rscript=rscript,
+        )
+        arguments["coalescent"] = coalescent_metadata
+        arguments["tree_time"] = coalescent_metadata["crown_height_years"]
+        arguments["root_height"] = coalescent_metadata["stem_duration_years"]
     else:
         if not tree_file:
             raise ValueError("Provide a tree_file or activate --random_tree")
@@ -699,21 +682,28 @@ def simulate_fcpgs(
 @click.option("--random_tree", default=False, help="Use a random tree", is_flag=True, cls=CustomOption, help_group="Phylogenetic tree")
 @click.option("--tree_file", help="Tree file in Newick format to use", type=str, callback=file_exists_callback, cls=CustomOption, help_group="Phylogenetic tree")
 @click.option("--samples", default=10, help="Number of samples (leaves) in the simulated tree", type=int, cls=CustomOption, help_group="Phylogenetic tree")
-@click.option("--eff_pop_size", default=10_000, help="Effective population size for the simulated tree", type=float, cls=CustomOption, help_group="Phylogenetic tree")
-@click.option("--time", default=30, help="Number of years for the simulated tree", type=int, cls=CustomOption, help_group="Phylogenetic tree")
-@click.option("--root_limits", default="5,25", help="Uniform stem draw in years: min,max; requires 0 <= min <= max < time.", type=str, cls=CustomOption, help_group="Phylogenetic tree")
+@click.option("--eff_pop_size", default=10_000, help="Haploid effective crypt population size Ne", type=float, cls=CustomOption, help_group="Phylogenetic tree")
+@click.option("--generation_time", default=0.3, help="Fixed years per effective crypt generation; pairwise time scale = Ne * generation_time", type=float, cls=CustomOption, help_group="Phylogenetic tree")
+@click.option("--time", default=30, help="Total origin-to-tip age H in years, including the stem", type=float, cls=CustomOption, help_group="Phylogenetic tree")
+@click.option("--stem_bounds", default=None, help="Optional allowed stem durations min,max in years; 0 <= min < max <= time. Stem = H - sampled crown height, not a uniform draw.", type=str, cls=CustomOption, help_group="Phylogenetic tree")
+@click.option("--root_limits", default=None, help="Retired uniform-stem option; use --stem_bounds with the new bounds interpretation", type=str, cls=CustomOption, help_group="Phylogenetic tree")
+@click.option("--max_tree_attempts", default=10000, help="Maximum direct upper-bounded draws for stem interval filtering", type=click.IntRange(min=1), cls=CustomOption, help_group="Phylogenetic tree")
+@click.option("--r_library", default=None, help="Library containing the pinned, patched BoundedCoalescent package", type=click.Path(exists=True), cls=CustomOption, help_group="Phylogenetic tree")
+@click.option("--rscript", default="Rscript", help="Rscript executable for the bounded coalescent backend", type=str, cls=CustomOption, help_group="Phylogenetic tree")
 @click.option("--seed", help="Set a seed. A random seed will be set if none provided", type=click.IntRange(min=0), cls=CustomOption, help_group="Other")
 @click.option("--directory", default=".", help="Alternative root directory for the output", type=click.Path(exists=True), cls=CustomOption, help_group="Other")
 @click.option("--fissionmodel", default="simple", help="Fission model used when a branch divides (simple, double, hyper, bud)", type=str, cls=CustomOption, help_group="Other")
 @click.option("--output", required=False, help="Prefix that output files will carry", type=str, cls=CustomOption, help_group="Other")
 @click.option("--no_tree", default=False, help="Whether to avoid plotting the phylogenetic tree", is_flag=True, cls=CustomOption, help_group="Other")
-def main(N, S, lam, mu, gamma, delta, eta, kappa, rlam, rmu, metbias, rdelta, reta, rkappa, random_tree, tree_file, seed, samples, eff_pop_size, time, root_limits, directory, fissionmodel, fission_rate, output, no_tree):
+def main(N, S, lam, mu, gamma, delta, eta, kappa, rlam, rmu, metbias, rdelta, reta, rkappa, random_tree, tree_file, seed, samples, eff_pop_size, time, root_limits, directory, fissionmodel, fission_rate, output, no_tree, generation_time, stem_bounds, max_tree_attempts, r_library, rscript):
     random_parameters = dict(lam=rlam, mu=rmu, metbias=metbias, delta=rdelta, eta=reta, kappa=rkappa)
     try:
         simulate_fcpgs(N, S, lam, mu, gamma, delta, eta, kappa, random_tree,
                        tree_file, seed, samples, eff_pop_size, time, root_limits,
                        directory, fissionmodel, fission_rate, output, no_tree,
-                       random_parameters=random_parameters)
+                       random_parameters=random_parameters, generation_time=generation_time,
+                       stem_bounds=stem_bounds, max_tree_attempts=max_tree_attempts,
+                       r_library=r_library, rscript=rscript)
     except ValueError as error:
         raise click.ClickException(str(error)) from error
 

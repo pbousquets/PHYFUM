@@ -15,7 +15,8 @@ eta = 0.93
 
 eff_pop_size = 5
 time = 35
-root_limits = "5,30"
+# Allowed stem interval under bounded sampling; the stem is not uniform.
+stem_bounds = "5,30"
 seed = None
 random_tree = False
 no_tree = True
@@ -41,7 +42,8 @@ for S, lam, mu, gamma, kappa, sample in tqdm.tqdm(runs):
         N=N, S=S, lam=lam, mu=mu, gamma=gamma, delta=delta, eta=eta,
         kappa=kappa, random_tree=random_tree, tree_file=tree_file,
         seed=seed, samples=sample, eff_pop_size=eff_pop_size,
-        time=time, root_limits=root_limits, directory=directory,
+        time=time, root_limits=None, stem_bounds=stem_bounds, generation_time=0.3,
+        directory=directory,
         fissionmodel="simple", fission_rate=0.0, output=output, no_tree=no_tree,
     )
 
