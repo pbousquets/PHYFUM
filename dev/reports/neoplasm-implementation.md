@@ -191,46 +191,63 @@ always use shared fraction-based timing.
 
 ## Priors and the coordinate Jacobian
 
-The default priorCoordinate="height" expresses the target density with
-respect to absolute LCA height C. Put the biological prior on the read-only
-height and include neoplasmTiming exactly once in the prior. On valid states
-its log contribution is log(H-R); outside support it is -infinity.
+The sampler moves the relative LCA position `q`, while biological information
+may describe the LCA height `C` in years. The height is derived as
+`C=R+q(H-R)`: `q(H-R)` is the LCA-MRCA branch length, and adding `R` gives
+the absolute height. A prior density per year of `C` therefore needs a
+Jacobian to become a density in the sampled coordinate `q`. A prior specified
+directly on `q` needs no such conversion. The `priorCoordinate` argument
+selects which of these prior coordinates the model uses. Choose it to match
+the intended prior, since changing it changes the target distribution.
 
-At fixed tree, dC=(H-R)dq. Therefore a target density in (tree,C) coordinates
-has the following density in the sampled (tree,q) coordinates:
+At fixed tree, a small interval `dq` spans `dC=(H-R)dq` years. Preserving its
+probability mass requires multiplying the density in time coordinates by
+`H-R`. Thus a target density in `(tree,C)` coordinates becomes:
 
 ```text
 pi_q(tree,q) = pi_C(tree, R+q(H-R)) * (H-R)
 ```
 
-The factor H-R is the absolute coordinate Jacobian. It depends on the prior
-coordinate and sampled coordinate, independently of the distribution family
-or operators used. Priors attached to a derived Parameter do not supply it
-automatically.
+The absolute Jacobian is `H-R`, so its log contribution is `log(H-R)` on
+valid states. It depends on the prior and sampled coordinates, independently
+of the distribution family or proposal operators. Attaching a prior to a
+derived Parameter does not supply this conversion automatically.
 
-For a tree prior and a biological density p_C(C), the target is proportional
-to p(tree)*p_C(C)*I(R<=C<=H) in (tree,C) coordinates. There is no conditional
-truncation renormalization at each R. Their shared support induces dependence
-between R and C. For example, a constant joint density on the allowed (R,C)
-region is different from choosing C uniformly conditional on each R:
-the latter has a factor 1/(H-R) and corresponds to uniform conditional q.
+Choose the coordinate and attach the corresponding prior as follows:
 
-priorCoordinate="branch" supplies the same Jacobian for a prior on B=C-R.
-A prior on founder duration A=H-C also uses priorCoordinate="height", since
-the absolute derivative is H-R. Backwards height C and forward elapsed age A
-need different biological interpretations even though their Jacobians match.
+| `priorCoordinate` | Prior coordinate | Timing contribution on valid states |
+| --- | --- | --- |
+| `"height"` (default) | Absolute LCA height `C`, or founder duration `A=H-C`, in time units | `log(H-R)` |
+| `"branch"` | LCA-MRCA branch length `B=C-R`, in time units | `log(H-R)` |
+| `"fraction"` | Relative LCA position `q` | `0` (no coordinate Jacobian) |
 
-priorCoordinate="fraction" omits the Jacobian for a density specified directly
-on q. Include timing in the prior in this mode too, for its support check.
-The likelihood's posterior-use guard rejects a configuration omitting the
-timing likelihood. Count this timing factor once per tree, regardless of the
-number of partitions or prior factors.
+Both `B=q(H-R)` and `A=(1-q)(H-R)` have absolute derivative `H-R` with
+respect to `q`, explaining the same adjustment for all three time quantities.
+Backwards height `C` and forward elapsed age `A` still require different
+biological interpretations when specifying a distribution.
 
-The example uses a broad Uniform(0,45) prior on C and a coalescent prior on
-the intree, which also informs the MRCA. Substitute the desired biological
-LCA prior. A further MRCA or stem prior is optional and represents additional
-information; it is not needed for operator validity. Since B=C-R, priors on
-C, B and R jointly constrain the same geometry.
+Include `neoplasmTiming` exactly once in the prior for each tree, regardless
+of the number of partitions or prior factors. It supplies the selected
+Jacobian and returns `-infinity` outside timing support. Include it with
+`priorCoordinate="fraction"` too, for the support check. The likelihood's
+posterior-use guard rejects configurations omitting this timing likelihood.
+Place the biological prior on the appropriate derived timing accessor, or
+on the sampled fraction parameter when using a prior on `q`.
+
+The example uses `priorCoordinate="height"`, a broad `Uniform(0,45)` prior
+on `C`, and a coalescent prior on the intree, which also informs the MRCA.
+Substitute the desired biological LCA prior. A further MRCA or stem prior
+represents optional additional information; it is not needed for operator
+validity. Since `B=C-R`, priors on `C`, `B` and `R` jointly constrain the
+same geometry, and the coordinate Jacobian is counted only once.
+
+For a tree prior and a biological density `p_C(C)`, this configuration targets
+`p(tree)*p_C(C)*I(R<=C<=H)` in `(tree,C)` coordinates. Their shared support
+induces dependence between `R` and `C`; the model does not conditionally
+renormalize the height prior at each `R`. A constant joint density on the
+allowed `(R,C)` region therefore differs from choosing `C` uniformly
+conditional on each `R`. The latter has density `1/(H-R)` over `[R,H]`,
+which cancels the Jacobian and corresponds to uniform conditional `q`.
 
 ## Sampling operators
 
