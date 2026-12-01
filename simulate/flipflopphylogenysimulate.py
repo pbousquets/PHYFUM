@@ -4,12 +4,14 @@ import numpy as np
 import pandas as pd
 from scipy import linalg, stats
 from Bio import Phylo
+from Bio.File import as_handle
+from Bio.Phylo import NewickIO
 import matplotlib.pyplot as plt
 import seaborn as sns
 from matplotlib.backends.backend_pdf import PdfPages
 import os
 import json
-import random
+from io import StringIO
 
 import msprime
 import re
@@ -43,6 +45,62 @@ class CustomCommand(click.Command):
 def get_random_seed():
     r = os.urandom(4)
     return int.from_bytes(r, byteorder="big")
+
+
+def random_streams(seed):
+    """Keep each simulation stage on an independent, reproducible stream."""
+    names = ("parameters", "tree", "methylation", "fission", "observation")
+    children = np.random.SeedSequence(seed).spawn(len(names))
+    return {name: np.random.default_rng(child) for name, child in zip(names, children)}
+
+
+class LabelPreservingNewickParser(NewickIO.Parser):
+    """Keep numeric internal/root labels instead of interpreting them as support."""
+
+    def process_clade(self, clade):
+        # Biopython normally converts numeric internal names to confidence values.
+        # Finalize the parent relationship without that optional conversion.
+        if hasattr(clade, "parent"):
+            parent = clade.parent
+            parent.clades.append(clade)
+            del clade.parent
+            return parent
+
+
+def read_newick_tree(source):
+    """Read exactly one tree, preserving tip, internal, and root labels."""
+    with as_handle(source) as handle:
+        trees = list(LabelPreservingNewickParser(handle).parse())
+    if len(trees) != 1:
+        raise ValueError("The Newick input must contain exactly one tree")
+    return trees[0]
+
+
+def validate_time_inputs(time, root_limits):
+    """Validate the legacy uniform stem draw without changing its meaning."""
+    if not np.isfinite(time) or time <= 0:
+        raise ValueError("time must be finite and positive")
+    try:
+        low, high = map(float, root_limits.split(","))
+    except (AttributeError, TypeError, ValueError) as error:
+        raise ValueError("root_limits must contain two numbers: 'min,max'") from error
+    if not np.all(np.isfinite([low, high])) or not 0 <= low <= high < time:
+        raise ValueError("root_limits must be finite and satisfy 0 <= min <= max < time for a positive crown height")
+    return low, high
+
+
+def validate_tree(tree):
+    """Require an explicit stem and branch lengths for a binary crown."""
+    if tree.root.branch_length is None:
+        raise ValueError("The tree must specify a stem length on its root; use ':0' for a zero-length stem")
+    for clade in tree.find_clades():
+        length = clade.branch_length
+        if length is None or not np.isfinite(length) or length < 0:
+            raise ValueError("Every tree branch must have an explicit finite, nonnegative length")
+        if clade.clades and len(clade.clades) != 2:
+            raise ValueError("The tree must be binary: each internal node must have exactly two children")
+    if not any(clade is not tree.root and clade.branch_length > 0 for clade in tree.find_clades()):
+        raise ValueError("The tree must have at least two tips and a positive crown height")
 
 
 # Random tree
@@ -291,11 +349,11 @@ def rescale_beta(beta, delta, eta):
     return (eta - delta) * beta + delta
 
 
-def add_noise(beta, delta, eta, kappa):
+def add_noise(beta, delta, eta, kappa, rng=None):
     beta_rescale = rescale_beta(beta, delta, eta)
     a, b = beta_convert_params(beta_rescale, kappa)
 
-    return stats.beta.rvs(a, b)
+    return stats.beta.rvs(a, b, random_state=rng)
 
 
 def all_parents(tree):
@@ -312,6 +370,7 @@ def evolve_branch_with_fission(
     rng,
     fission_rate=0.0,
     fissionmodel="simple",
+    fission_rng=None,
 ):
     """
     Evolve `state` along a branch of length `branch_length`, with an
@@ -319,8 +378,8 @@ def evolve_branch_with_fission(
 
     At each fission, apply `fission_crypt` and randomly keep one daughter.
     """
-    if branch_length is None:
-        branch_length = 0.0
+    if fission_rng is None:
+        fission_rng = rng
 
     if (branch_length <= 0
         or fission_rate is None
@@ -334,7 +393,7 @@ def evolve_branch_with_fission(
 
     while True:
         # Time to next fission ~ Exp(fission_rate)
-        wait_time = rng.exponential(1.0 / fission_rate)
+        wait_time = fission_rng.exponential(1.0 / fission_rate)
 
         if t + wait_time >= branch_length:
             # No more fissions before the end of the branch
@@ -347,7 +406,7 @@ def evolve_branch_with_fission(
         current_state = evolve_state(RateMatrix, current_state, wait_time, rng)
 
         # Fission, keep one daughter at random
-        current_state, _ = fission_crypt(current_state, rng, fissionmodel)
+        current_state, _ = fission_crypt(current_state, fission_rng, fissionmodel)
 
         t += wait_time
 
@@ -366,6 +425,9 @@ def simulate_beta(
     N,
     fissionmodel="simple",
     fission_rate=0.0,
+    rng=None,
+    fission_rng=None,
+    observation_rng=None,
 ):
     """
     Simulate fCpG beta values on a tree.
@@ -386,8 +448,16 @@ def simulate_beta(
     fission_rate : float
         Rate of crypt fission along branches (per unit branch length).
         If 0, reduces to the previous behaviour (fissions only at nodes).
+    rng, fission_rng, observation_rng : numpy.random.Generator, optional
+        Independent generators for methylation, fission, and observation noise.
     """
-    rng = np.random.default_rng()
+    validate_tree(tree)
+    if rng is None:
+        rng = np.random.default_rng()
+    if fission_rng is None:
+        fission_rng = np.random.default_rng()
+    if observation_rng is None:
+        observation_rng = np.random.default_rng()
 
     stateVar = generate_state_var(S)
     RateMatrix = generate_rate_matrix(S, lam, mu, gamma, stateVar)
@@ -396,7 +466,6 @@ def simulate_beta(
     initialConditions[[0, -1], :] = 0.5
 
     stateInit = multinomial_rvs(1, initialConditions, rng)
-    tree.root.fcpgs = evolve_state(RateMatrix, stateInit, tree.root.branch_length, rng)
     tree.root.fcpgs = evolve_branch_with_fission(
         RateMatrix,
         stateInit,
@@ -404,20 +473,26 @@ def simulate_beta(
         rng,
         fission_rate=fission_rate,
         fissionmodel=fissionmodel,
+        fission_rng=fission_rng,
     )
-    tree.root.daughter1, tree.root.daughter2 = fission_crypt(tree.root.fcpgs, rng, fissionmodel)
+    tree.root.daughter1, tree.root.daughter2 = fission_crypt(tree.root.fcpgs, fission_rng, fissionmodel)
 
+    # Only tips need generated labels. Preserve all supplied labels, including '0'.
+    used_names = {clade.name for clade in tree.find_clades() if clade.name is not None}
     n = 0
-    for clade in tree.find_clades():
+    for clade in tree.get_terminals():
         if clade.name is None:
+            while str(n) in used_names:
+                n += 1
             clade.name = f"{n}"
+            used_names.add(clade.name)
             n += 1
 
     parent_dict = all_parents(tree)
     traversed_clades = list()
 
     for clade in tree.find_clades():
-        if clade.name != "0":
+        if clade is not tree.root:
             # Find the parent clade
             parent_clade = parent_dict[clade]
 
@@ -436,12 +511,13 @@ def simulate_beta(
                 rng,
                 fission_rate=fission_rate,
                 fissionmodel=fissionmodel,
+                fission_rng=fission_rng,
             )
             clade.beta = convert_state_beta(clade.fcpgs, S, stateVar)
-            clade.betaNoisy = add_noise(clade.beta, delta, eta, kappa)
+            clade.betaNoisy = add_noise(clade.beta, delta, eta, kappa, observation_rng)
 
             # Node fission at this clade to seed its children
-            clade.daughter1, clade.daughter2 = fission_crypt(clade.fcpgs, rng, fissionmodel)
+            clade.daughter1, clade.daughter2 = fission_crypt(clade.fcpgs, fission_rng, fissionmodel)
 
             traversed_clades.append(parent_clade)
 
@@ -455,12 +531,15 @@ def file_exists_callback(ctx, param, value):
 
 
 def range_to_numeric_callback(ctx, param, value):
+    """Parse ranges here; draw only after the master seed is initialized."""
     if value is not None:
-        if not re.match(r"^\d*\.?\d+,\s*\d*\.?\d+$", value):
-            raise click.BadParameter(f"The parameter should be formatted as 'min,max'. Passed input: {value}")
-        else:
-            nums = list(map(float, value.split(",")))
-            value = round(random.uniform(nums[0], nums[1]), 5)
+        try:
+            low, high = map(float, value.split(","))
+        except (TypeError, ValueError) as error:
+            raise click.BadParameter("The parameter should be formatted as 'min,max'") from error
+        if not np.all(np.isfinite([low, high])) or not 0 <= low <= high:
+            raise click.BadParameter("Random parameter ranges must be finite and satisfy 0 <= min <= max")
+        value = (low, high)
     return value
 
 
@@ -485,31 +564,54 @@ def simulate_fcpgs(
     fission_rate,
     output,
     no_tree,
+    *,
+    random_parameters=None,
 ):
-    np.random.seed(seed)
+    seed = get_random_seed() if seed is None else seed
+    arguments = locals().copy()
+    streams = random_streams(seed)
 
-    arguments = locals()  # Get current variables as a dictionary
+    # Resolve ranges in a fixed order, independently of CLI option order.
+    random_parameters = random_parameters or {}
+    parameters = dict(lam=lam, mu=mu, delta=delta, eta=eta, kappa=kappa)
+    for name in parameters:
+        bounds = random_parameters.get(name)
+        if bounds is not None:
+            parameters[name] = round(float(streams["parameters"].uniform(*bounds)), 5)
+    lam, mu, delta, eta, kappa = (parameters[name] for name in ("lam", "mu", "delta", "eta", "kappa"))
+    if random_parameters.get("metbias") is not None:
+        metbias = round(float(streams["parameters"].uniform(*random_parameters["metbias"])), 5)
+        gamma = round(mu * metbias, 5)
+        arguments["metbias"] = metbias
+    arguments.update(parameters, gamma=gamma)
 
-    directory = f"{directory}/{output}"
-    os.makedirs(directory, exist_ok=True)
+    if fissionmodel not in ("simple", "double", "hyper", "bud"):
+        raise ValueError("fissionmodel must be: 'simple', 'double', 'hyper' or 'bud'")
+    if not np.isfinite(fission_rate) or fission_rate < 0:
+        raise ValueError("fission_rate must be finite and nonnegative")
 
     if random_tree:
-        tree_file = f"{directory}/{output}.tree"
-        low_limit, high_limit = root_limits.split(",")
-        root_height = np.random.uniform(float(low_limit), float(high_limit))
+        low_limit, high_limit = validate_time_inputs(time, root_limits)
+        root_height = float(streams["tree"].uniform(low_limit, high_limit))
         tree_time = time - root_height
 
         arguments["tree_time"] = tree_time
         arguments["root_height"] = root_height
 
-        tree = generate_random_tree(samples, eff_pop_size, tree_time, root_height, seed)
-        with open(tree_file, "w") as f:
-            f.write(tree)
+        tree_seed = int(streams["tree"].integers(1, 2**32))
+        arguments["tree_seed"] = tree_seed
+        newick = generate_random_tree(samples, eff_pop_size, tree_time, root_height, tree_seed)
+        tree = read_newick_tree(StringIO(newick))
     else:
-        assert tree_file, "Error. By default it's expected a tree. Otherwise, please activate the --random_tree flag."
+        if not tree_file:
+            raise ValueError("Provide a tree_file or activate --random_tree")
+        tree = read_newick_tree(tree_file)
 
-    tree = Phylo.read(tree_file, "newick")
-    assert tree.root.branch_length, "The tree root's branch length is null"
+    validate_tree(tree)
+    output = output if output else f"{S}_{lam}_{mu}_{gamma}_{kappa}_{samples}"
+    arguments["output"] = output
+    directory = f"{directory}/{output}"
+    os.makedirs(directory, exist_ok=True)
 
     tree.ladderize()  # Flip branches so deeper clades are displayed at top
     tree.rooted = True
@@ -544,7 +646,13 @@ def simulate_fcpgs(
         N,
         fissionmodel,
         fission_rate=fission_rate,
+        rng=streams["methylation"],
+        fission_rng=streams["fission"],
+        observation_rng=streams["observation"],
     )
+
+    # Save imported trees too, with their labels and explicit stem intact.
+    Phylo.write(tree, f"{directory}/{output}.tree", "newick", format_branch_length="%.17g")
 
     df = pd.DataFrame({})
 
@@ -594,30 +702,21 @@ def simulate_fcpgs(
 @click.option("--samples", default=10, help="Number of samples (leaves) in the simulated tree", type=int, cls=CustomOption, help_group="Phylogenetic tree")
 @click.option("--eff_pop_size", default=10_000, help="Effective population size for the simulated tree", type=float, cls=CustomOption, help_group="Phylogenetic tree")
 @click.option("--time", default=30, help="Number of years for the simulated tree", type=int, cls=CustomOption, help_group="Phylogenetic tree")
-@click.option("--root_limits", default="5,25", help="Low and high limit the size of the root height. Comma-separated total years.", type=str, cls=CustomOption, help_group="Phylogenetic tree")
-@click.option("--seed", help="Set a seed. A random seed will be set if none provided", type=int, cls=CustomOption, help_group="Other")
+@click.option("--root_limits", default="5,25", help="Uniform stem draw in years: min,max; requires 0 <= min <= max < time.", type=str, cls=CustomOption, help_group="Phylogenetic tree")
+@click.option("--seed", help="Set a seed. A random seed will be set if none provided", type=click.IntRange(min=0), cls=CustomOption, help_group="Other")
 @click.option("--directory", default=".", help="Alternative root directory for the output", type=click.Path(exists=True), cls=CustomOption, help_group="Other")
-@click.option("--fissionmodel", default="simple", help="Fission model to use on when a branch divides (simple, double, ring)", type=str, cls=CustomOption, help_group="Other")
+@click.option("--fissionmodel", default="simple", help="Fission model used when a branch divides (simple, double, hyper, bud)", type=str, cls=CustomOption, help_group="Other")
 @click.option("--output", required=False, help="Prefix that output files will carry", type=str, cls=CustomOption, help_group="Other")
 @click.option("--no_tree", default=False, help="Whether to avoid plotting the phylogenetic tree", is_flag=True, cls=CustomOption, help_group="Other")
 def main(N, S, lam, mu, gamma, delta, eta, kappa, rlam, rmu, metbias, rdelta, reta, rkappa, random_tree, tree_file, seed, samples, eff_pop_size, time, root_limits, directory, fissionmodel, fission_rate, output, no_tree):
-    lam = rlam if rlam else lam
-    mu = rmu if rmu else mu
-    delta = rdelta if rdelta else delta
-    gamma = round(mu * metbias, 5) if metbias else gamma
-    kappa = rkappa if rkappa else kappa
-    eta = reta if reta else eta
-    if fissionmodel not in ['simple', 'double', 'hyper', 'bud']:
-        raise ValueError("fissionmodel must be: 'simple', 'double', 'hyper' or 'bud")
-    
-    if fission_rate < 0:
-        raise click.BadParameter("fission_rate must be non-negative")
-
-    output = output if output else f"{S}_{lam}_{mu}_{gamma}_{kappa}_{samples}"
-    seed = seed if seed else get_random_seed()
-    simulate_fcpgs(N, S, lam, mu, gamma, delta, eta, kappa, random_tree,
-                    tree_file, seed, samples, eff_pop_size, time, root_limits,
-                    directory, fissionmodel, fission_rate, output, no_tree)
+    random_parameters = dict(lam=rlam, mu=rmu, metbias=metbias, delta=rdelta, eta=reta, kappa=rkappa)
+    try:
+        simulate_fcpgs(N, S, lam, mu, gamma, delta, eta, kappa, random_tree,
+                       tree_file, seed, samples, eff_pop_size, time, root_limits,
+                       directory, fissionmodel, fission_rate, output, no_tree,
+                       random_parameters=random_parameters)
+    except ValueError as error:
+        raise click.ClickException(str(error)) from error
 
 
 if __name__ == "__main__":

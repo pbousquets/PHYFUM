@@ -4,7 +4,7 @@ Date: 2026-11-13. Updated: 2026-12-01. Reviewed source: `a9efe9889`.
 
 The simulator's height rescaling does change the intended coalescent distribution: it removes the effect of effective population size on the time scale. The first implementation will sample a coalescent conditional on a fixed total origin-to-tip age and optional minimum/maximum stem bounds. It will preserve sampled crown times and attach the remaining duration as the stem. The preferred sampler is the authors' R package BoundedCoalescent, with numerical validation over the intended parameter range before integration.
 
-This is a planning report. No simulator or batch-script code has been changed, and no dependencies have been installed. Work is on the requested branch `simulator_AI`.
+Implementation steps 1–4 are complete on `simulator_AI`: reproducible random streams, time/tree validation, external-tree traversal and label preservation, and repaired batch callers. The coalescent replacement in steps 5–9 remains planned. The original review below describes the source before those repairs; the implementation record at the end documents the current behavior and checks.
 
 ## Confirmed requirements
 
@@ -17,7 +17,7 @@ This is a planning report. No simulator or batch-script code has been changed, a
 
 The plan is sufficiently specified to guide implementation. Keep `Ne` and generation duration as explicit positive inputs, with the generation duration fixed within each simulation. Use the biologically informed defaults below as a named test baseline; keep both parameters configurable. Use the required haploid convention `c=Ne*g`, where `g` is years per effective crypt generation and `c` is the pairwise coalescence time scale. Calibration can be refined later without changing the sampling method.
 
-## What the simulator currently does
+## Original simulator behavior at review
 
 The relevant file is `simulate/flipflopphylogenysimulate.py`.
 
@@ -29,7 +29,7 @@ The relevant file is `simulate/flipflopphylogenysimulate.py`.
 
 The stem is a period of evolution before the sampled crypts' MRCA. A standard coalescent stops at that MRCA and does not itself determine this additional duration.
 
-## Substantial issues
+## Issues identified during review
 
 ### Rescaling removes the population size and gives the wrong conditional distribution
 
@@ -189,8 +189,42 @@ Set Monte Carlo sample sizes and tolerances from sampling uncertainty rather tha
 
 The source and batch signatures were inspected without editing them. An arithmetic check confirmed the population-size cancellation. The existing rate-matrix functions were evaluated in isolation with a minimal array stand-in for `S=2,3,5,10`: off-diagonal entries were nonnegative and column sums were zero to floating-point error for the tested positive rates. This checks the generator convention used by `expm(Q*t) @ state`; it does not validate the full biological model or the matrix exponential numerics.
 
-The default `python3` interpreter is Python 3.14 and lacks the simulator's scientific dependencies. `Rscript` is available. No full simulator run or package installation was performed during this planning review; the user's intended Python environment still needs to be identified.
+At the original review, the default `python3` interpreter was Python 3.14 and lacked the simulator's scientific dependencies. `Rscript` was available. No full simulator run or package installation was performed during that review. A working Python environment has since been created as recorded below.
 
 No additional biological estimate is required to finalize this plan. Use the named biological test baseline `Ne=10000`, `g=0.3` years alongside the exploratory validation grid, and record the actual values for every run. Both parameters remain configurable; sensitivity analyses should cover uncertainty in their calibration and the possible overestimate of effective population size.
 
-At implementation time, identify the intended Python environment, repair all three existing batch entry points with the identity division model and zero fission rate, verify the downstream population-size convention, and validate the R package in the strongly conditioned regime. These are implementation checks, not reasons to keep the planning task open. Implementation has not started.
+The remaining implementation work starts at step 5. It includes checking the downstream population-size convention and validating the R package in the strongly conditioned regime before integrating bounded sampling.
+
+## Implementation record: steps 1–4 (2026-12-01)
+
+The repairs are confined to the Python simulator and its three existing batch entry points. The CTMC rate matrix and division formulas are unchanged. Generated trees still use the legacy msprime simulation, a uniform stem draw, and realized-crown-height normalization; the population-size problem described above is intentionally deferred to the coalescent replacement.
+
+1. **Reproducibility.** A master seed creates five independent NumPy `SeedSequence` child streams, in the fixed order parameters, tree, methylation, fission, observation. Random CLI options are parsed without drawing and resolved after seed initialization. The tree stream draws the uniform stem and a nonzero msprime seed, which is recorded alongside the master seed. The fission stream drives both node divisions and hidden-event waiting times/divisions. SciPy observation noise receives its generator explicitly. Seed `0` is accepted, an omitted seed is generated and recorded, and the unused duplicate stem-evolution draw has been removed. Parameter metadata contains the realized random values, including the methylation-bias multiplier. Reproducibility applies to the tested dependency versions; it does not promise compatibility with historical output from the previously uncoordinated generators.
+2. **Time validation.** Generated trees require finite positive `time` and finite uniform stem limits satisfying `0 <= min <= max < time`. The upper endpoint must be below the total age so every allowed stem leaves a positive crown. Equal limits remain valid for this legacy uniform-draw interface, including `0,0`; the later bounded sampler's rejection of exact-stem requests has not been introduced. Imported trees require an explicit root/stem branch and explicit finite nonnegative lengths on every branch, plus a positive crown. An absent stem fails with instructions to use `:0` if a zero stem is intended. Relevant validation happens before creating the output directory. Imported-tree timing comes from its branches, so the unused generated-tree time/stem settings do not override it.
+3. **External trees.** Traversal identifies the root by object identity, and internal nodes must have exactly two children. Existing labels are preserved, including a tip named `0`; missing tip labels are assigned without colliding with existing names. A small Biopython parser specialization prevents numeric internal/root names such as `007` and `042` from being converted into support values. Both generated and imported trees are saved as Newick with an explicit stem and 17 significant digits for existing branch values. Imported source files are not overwritten. The generated-tree rescaling routine still rounds to six decimal places internally, pending step 7.
+4. **Batch callers.** `final_combinations.py`, `run_all_new_combinations.py`, and `run_all_combinations.py` now call `simulate_fcpgs` with keyword arguments and explicitly request `fissionmodel="simple"`, `fission_rate=0.0`. The historical script no longer calls the Click command, and its `samples` argument is the current scalar sample count. The batch grids and their existing output-directory skip behavior are retained.
+
+### Python environment
+
+At the user's request, native Apple Silicon Miniforge was installed at `/Users/diego/miniforge3`; the existing Intel Anaconda installation could not execute. The official Miniforge `26.9.4-2` installer was checked against its published SHA256. The environment is `/Users/diego/miniforge3/envs/phyfum-simulator`, and activation was verified to select its ARM64 Python. No shell startup files were changed. In a new terminal, use:
+
+```bash
+source "$HOME/miniforge3/etc/profile.d/conda.sh"
+conda activate phyfum-simulator
+```
+
+`simulate/environment.yml` records the tested direct dependency versions, all installed from conda-forge: Python 3.12.16, NumPy 2.5.5, SciPy 1.18.1, pandas 3.1.2, Biopython 1.88, msprime 1.4.5, Click 8.5.1, Matplotlib 3.11.2, seaborn 0.13.2, and tqdm 4.70.1. Recreate it with a working Conda installation using `conda env create -f simulate/environment.yml`. R/BoundedCoalescent installation and numerical evaluation remain part of step 6.
+
+### Validation of initial repairs
+
+The full Python regression suite passes: 23 tests, comprising 14 new simulator tests and 9 existing XML-converter tests. Run it from the repository root after activation:
+
+```bash
+MPLBACKEND=Agg python -m unittest discover -s simulate -p 'test_*.py' -v
+```
+
+The new tests check reproducibility of latent states and noisy observations for all four division models, using both odd and even stem-cell counts and nonzero hidden fission. They assert that hidden events actually occur for the non-identity models, that observation settings do not alter latent states, and that parameter/tree/observation draws cannot advance the methylation or fission streams. A small CLI simulation exercises every random parameter option, generated trees, and seed `0`, comparing Newick, beta CSV, and parameter JSON byte for byte across repeated runs with the seed option placed before and after the random options.
+
+Time/tree checks cover nonfinite and nonpositive ages, negative/reversed/out-of-age/malformed stem limits, missing versus explicit zero stems, invalid branch lengths, unary nodes, polytomies, and zero crowns. Newick round trips preserve named and numeric roots/internal nodes, the tip `0`, and the explicit zero stem. Each batch test executes the actual script loop, checks its identity-division/zero-fission arguments, then runs a real 12-site simulation with reduced settings before stopping the batch. The historical imported-tree path is exercised using a temporary input tree rather than requiring the user's full simulation dataset. Large batch grids and BEAST MCMC analyses are not part of these initial-repair checks.
+
+An additional subprocess smoke check ran each division model twice with 16 sites, four generated tips, all random parameter options, hidden-fission rate 4, and seed 2026. Each pair produced identical Newick, beta CSV, and realized-parameter JSON across independent Python processes. A separate imported-tree CLI run with seed `0` preserved root `042`, internal label `007`, tip `0`, and an explicit zero stem. These runs also exercised the tree and data PDF output paths. `git diff --check` passed.

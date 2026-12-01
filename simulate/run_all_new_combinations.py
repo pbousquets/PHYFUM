@@ -45,4 +45,10 @@ for lam, mu, gamma in tqdm.tqdm(zip(lambdas * multipliers, mus, gammas)):
             continue
 
         tree_file = f"{directory}/test_{sample}samples/test_{sample}samples.tree"
-        simulate_fcpgs(N, S, lam, mu, gamma, delta, eta, kappa, random_tree, tree_file, get_random_seed(), sample, eff_pop_size, time, root_limits, directory, output, no_tree)
+        simulate_fcpgs(
+            N=N, S=S, lam=lam, mu=mu, gamma=gamma, delta=delta, eta=eta,
+            kappa=kappa, random_tree=random_tree, tree_file=tree_file,
+            seed=get_random_seed(), samples=sample, eff_pop_size=eff_pop_size,
+            time=time, root_limits=root_limits, directory=directory,
+            fissionmodel="simple", fission_rate=0.0, output=output, no_tree=no_tree,
+        )

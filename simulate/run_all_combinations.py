@@ -1,12 +1,10 @@
 """
 This function will run the simulator for all the combinations we considered for the parameters.
 
-IMPORTANT: this script was a one-use script. In order to run, it needs that the click decorators are removed from the main function.
-Otherwise it won't work. If the function is going to be imported in multiple occasions, it should better be a standalone function, allowing
-the import, and the main function would just be a wrapper for the cli calling this function.
+Calls the simulation function directly; Click remains available for CLI runs.
 """
 
-from flipflopphylogenysimulate import main
+from flipflopphylogenysimulate import simulate_fcpgs
 from os import path
 import itertools
 import tqdm
@@ -39,6 +37,12 @@ for S, lam, mu, gamma, kappa, sample in tqdm.tqdm(runs):
         continue
 
     tree_file = f"{directory}/test_{sample}samples/test_{sample}samples.tree"
-    main(N, S, lam, mu, gamma, delta, eta, kappa, random_tree, tree_file, seed, samples, eff_pop_size, time, root_limits, directory, output, no_tree)
+    simulate_fcpgs(
+        N=N, S=S, lam=lam, mu=mu, gamma=gamma, delta=delta, eta=eta,
+        kappa=kappa, random_tree=random_tree, tree_file=tree_file,
+        seed=seed, samples=sample, eff_pop_size=eff_pop_size,
+        time=time, root_limits=root_limits, directory=directory,
+        fissionmodel="simple", fission_rate=0.0, output=output, no_tree=no_tree,
+    )
 
 
