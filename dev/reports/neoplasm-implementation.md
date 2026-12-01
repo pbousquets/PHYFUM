@@ -1,8 +1,7 @@
-Neoplasm model: implementation and configuration
-================================================
+# Neoplasm model: implementation and configuration
 
-Model overview
---------------
+## Model overview
+
 The neoplasm model represents two phases of methylation evolution. A single
 founder cell evolves from the biological origin to the LCA (cenancestor).
 At the LCA, it expands without replication error into a niche of S cells.
@@ -20,21 +19,24 @@ The origin is fixed, while the LCA height, stem length and founder duration
 are derived. This keeps the LCA between the MRCA and origin as the tree moves,
 including when a topology proposal changes the root's identity.
 
+## Time coordinates and support
 
-Time coordinates and support
-----------------------------
 Use BEAST's backwards heights, with the latest sampling time at height zero:
 
-  origin (H) -- founder phase A --> LCA (C) -- stem B --> MRCA (R) --> tips
+```text
+origin (H) -- founder phase A --> LCA (C) -- stem B --> MRCA (R) --> tips
+```
 
 H is originHeight, R is the current tree-root height, and C is LCA height.
 The fraction is measured from the MRCA towards the origin:
 
-  D = H-R
-  q = (C-R)/(H-R)
-  C = R+qD
-  B = C-R = qD
-  A = H-C = (1-q)D
+```text
+D = H-R
+q = (C-R)/(H-R)
+C = R+qD
+B = C-R = qD
+A = H-C = (1-q)D
+```
 
 Thus q=0 places the LCA at the MRCA (B=0), and q=1 places it at the origin
 (A=0). The forward-time fraction from origin to LCA is 1-q.
@@ -68,9 +70,8 @@ use the same backwards height coordinate as the tree. H is fixed in either
 case: the origin parameter has equal lower/upper bounds, and changing its
 value invalidates the timing state.
 
+## Founder evolution and clonal expansion
 
-Founder evolution and clonal expansion
---------------------------------------
 The founder phase is a single-cell, three-state continuous-time Markov chain
 without cell replacement. Origin frequencies are ordered (U,H,M): fully
 unmethylated, hemimethylated, and fully methylated. Here H denotes the
@@ -78,13 +79,19 @@ hemimethylated state only within the three-state vector/matrix.
 
 Following PHYFUM's rate definitions, the row-source generator is:
 
-        U           H             M
-  U   -2*mu       2*mu            0
-  H    zeta     -(nu+zeta)        nu
-  M     0        2*gamma       -2*gamma
+```text
+      U           H             M
+U   -2*mu       2*mu            0
+H    zeta     -(nu+zeta)        nu
+M     0        2*gamma       -2*gamma
+```
 
 Its column-source equivalent in (M,H,U) order is:
-  [-2*gamma, nu, 0; 2*gamma, -(nu+zeta), 2*mu; 0, zeta, -2*mu].
+
+```text
+[-2*gamma, nu, 0; 2*gamma, -(nu+zeta), 2*mu; 0, zeta, -2*mu].
+```
+
 Both state order and orientation matter when comparing matrices.
 
 For founder duration A, the row-vector distribution is
@@ -101,9 +108,11 @@ also share rates with the post-LCA model.
 PHYFUM enumerates niche states (k,m) with m outermost and k innermost.
 Error-free replication maps the founder probabilities to just three states:
 
-  U -> (0,0), index 0
-  H -> (S,0), index S
-  M -> (0,S), index (S+1)*(S+2)/2 - 1
+```text
+U -> (0,0), index 0
+H -> (S,0), index S
+M -> (0,S), index (S+1)*(S+2)/2 - 1
+```
 
 The output has (S+1)*(S+2)/2 entries; all other entries are zero. An H founder
 produces S hemimethylated cells. The frequency model supports S>=1.
@@ -112,19 +121,18 @@ Supply three nonnegative origin frequencies summing to one, for example
 0.5 0 0.5. normalize="true" can normalize finite nonnegative inputs with a
 positive sum. Two methylated-proportion forms are also supported:
 
-  * The attribute methylatedProportion="p" initializes (1-p,0,p), including
-    endpoints. It can initialize and resize a supplied frequency parameter
-    to three elements, or be used without a frequencies element.
-  * A methylatedProportion child containing a scalar Parameter represents a
-    live p. It replaces the frequencies element and cannot be combined with
-    the attribute. Updating p updates the distribution and likelihood.
+* The attribute methylatedProportion="p" initializes (1-p,0,p), including
+  endpoints. It can initialize and resize a supplied frequency parameter
+  to three elements, or be used without a frequencies element.
+* A methylatedProportion child containing a scalar Parameter represents a
+  live p. It replaces the frequencies element and cannot be combined with
+  the attribute. Updating p updates the distribution and likelihood.
 
 The origin distribution is live during sampling. The derived LCA frequencies
 cannot be assigned through setFrequency.
 
+## Eigendecomposition and numerical behavior
 
-Eigendecomposition and numerical behavior
------------------------------------------
 A private FounderSubstitutionModel extends ComplexSubstitutionModel, the
 backend shared with FlipFlopModel. It supplies the off-diagonal generator
 entries; the backend constructs diagonals, performs eigendecomposition and
@@ -143,13 +151,13 @@ The backend's conditioning threshold, absolute eigenvalue cutoff of 1e-10,
 and negative-entry clipping apply. There is no separate exponential fallback
 or custom row renormalization. Numerical limitations include:
 
-  * An irreversible U -> H -> M generator with equal exit rates, for example
-    mu=0.4, nu=0.8, gamma=zeta=0, is defective. At positive duration the
-    backend returns its zero-matrix failure sentinel.
-  * Rates and durations of order 1e200 can fail eigensolver convergence and
-    return zeros with backend diagnostics.
-  * Very small nonzero eigenvalues can be treated as zero.
-  * Zero rates and diagonalizable absorbing generators are supported.
+* An irreversible U -> H -> M generator with equal exit rates, for example
+  mu=0.4, nu=0.8, gamma=zeta=0, is defective. At positive duration the
+  backend returns its zero-matrix failure sentinel.
+* Rates and durations of order 1e200 can fail eigensolver convergence and
+  return zeros with backend diagnostics.
+* Very small nonzero eigenvalues can be treated as zero.
+* Zero rates and diagonalizable absorbing generators are supported.
 
 A zero transition matrix gives zero founder weights and a -infinity tree
 likelihood, so MCMC rejects the state. This is a numerical failure sentinel,
@@ -157,9 +165,8 @@ not a normalized distribution. An initial state with this failure cannot
 supply a finite starting likelihood. Exact zero founder duration uses the
 identity transition even when the generator is defective.
 
+## Likelihood integration and state updates
 
-Likelihood integration and state updates
-----------------------------------------
 CenancestorTreeLikelihood obtains timing from the neoplasm frequency model.
 Its tree must be the timing model's tree, and its LCA height and branch must
 be the timing model's derived Parameters. The XML parser supplies these
@@ -182,9 +189,8 @@ For those models, heightRules=true keeps C independent and derives B=C-R;
 branch mode keeps B independent and derives C=R+B. Neoplasm frequencies
 always use shared fraction-based timing.
 
+## Priors and the coordinate Jacobian
 
-Priors and the coordinate Jacobian
----------------------------------
 The default priorCoordinate="height" expresses the target density with
 respect to absolute LCA height C. Put the biological prior on the read-only
 height and include neoplasmTiming exactly once in the prior. On valid states
@@ -193,7 +199,9 @@ its log contribution is log(H-R); outside support it is -infinity.
 At fixed tree, dC=(H-R)dq. Therefore a target density in (tree,C) coordinates
 has the following density in the sampled (tree,q) coordinates:
 
-  pi_q(tree,q) = pi_C(tree, R+q(H-R)) * (H-R)
+```text
+pi_q(tree,q) = pi_C(tree, R+q(H-R)) * (H-R)
+```
 
 The factor H-R is the absolute coordinate Jacobian. It depends on the prior
 coordinate and sampled coordinate, independently of the distribution family
@@ -224,9 +232,8 @@ LCA prior. A further MRCA or stem prior is optional and represents additional
 information; it is not needed for operator validity. Since B=C-R, priors on
 C, B and R jointly constrain the same geometry.
 
+## Sampling operators
 
-Sampling operators
-------------------
 The example combines fraction moves with ordinary tree proposals and a joint
 tree/stem scaling move:
 
@@ -250,16 +257,21 @@ at fixed q gives C=33, B=8, A=12.
 For the joint scale move, draw s uniformly from [a,1/a], where a is
 scaleFactor, and let K be the number of internal nodes:
 
-  h_i' = s h_i for all K internal heights
-  R' = sR,  B' = sB,  C' = sC
-  A' = H-sC
-  q' = s q(H-R)/(H-sR)
+```text
+h_i' = s h_i for all K internal heights
+R' = sR,  B' = sB,  C' = sC
+A' = H-sC
+q' = s q(H-R)/(H-sR)
+```
 
 H and tip heights stay fixed. For H=45, R=20, C=30 and s=1.1, this gives
 R'=22, C'=33, B'=11, A'=12, and q'=11/23.
 
 The operator returns:
-  log Hastings = (K-1)log(s) + log((H-R)/(H-sR))
+
+```text
+log Hastings = (K-1)log(s) + log((H-R)/(H-sR))
+```
 
 At fixed s, the state-transformation determinant is
 s^(K+1)*(H-R)/(H-sR). The reversible augmentation s'=1/s contributes s^-2,
@@ -282,9 +294,8 @@ when scaling post-LCA times by s and shared absolute rates by 1/s preserves
 their products, the founder product changes from r(H-C) to r(H/s-C).
 The fixed origin therefore requires recalculating founder frequencies.
 
+## XML configuration
 
-XML configuration
------------------
 examples/release/flipflop/sim1Neoplasm.xml is the complete runnable example.
 It uses the sim1Absolute data, 10,000 steps, and logs q, C, B, A and R.
 The XML generator supports regular three- and four-rate models, but does not
@@ -293,129 +304,157 @@ generate neoplasm timing configurations.
 The following fragments assume the named alignment, tree and rates exist.
 Use the defining element's name for idref entries with strict XML parsing.
 
-  <neoplasmTiming id="neoplasm.timing" priorCoordinate="height">
-      <treeModel idref="treeModel"/>
-      <afalignment idref="alignment"/>
-      <lcaFraction>
-          <parameter id="lca.fraction" value="0.5" lower="0" upper="1"/>
-      </lcaFraction>
-  </neoplasmTiming>
+```xml
+<neoplasmTiming id="neoplasm.timing" priorCoordinate="height">
+    <treeModel idref="treeModel"/>
+    <afalignment idref="alignment"/>
+    <lcaFraction>
+        <parameter id="lca.fraction" value="0.5" lower="0" upper="1"/>
+    </lcaFraction>
+</neoplasmTiming>
+```
 
 Here H is inferred from alignment ages. To specify it directly, replace the
 afalignment child of neoplasmTiming with:
-  <originHeight><parameter id="origin.height" value="45"/></originHeight>
+
+```xml
+<originHeight><parameter id="origin.height" value="45"/></originHeight>
+```
 
 Define the founder frequencies and derived timing accessors:
 
-  <flipflopNeoplasmCenancestorFrequency id="neoplasmFrequencies">
-      <afalignment idref="alignment"/>
-      <neoplasmTiming idref="neoplasm.timing"/>
-      <frequencies>
-          <parameter id="origin.frequencies" value="0.5 0 0.5"/>
-      </frequencies>
-      <mu><parameter idref="flipflop.mu"/></mu>
-      <gamma><parameter idref="flipflop.gamma"/></gamma>
-  </flipflopNeoplasmCenancestorFrequency>
-  <neoplasmTimingParameter id="luca_height" quantity="height">
-      <neoplasmTiming idref="neoplasm.timing"/>
-  </neoplasmTimingParameter>
-  <neoplasmTimingParameter id="luca_branch" quantity="branch">
-      <neoplasmTiming idref="neoplasm.timing"/>
-  </neoplasmTimingParameter>
-  <neoplasmTimingParameter id="founder.duration" quantity="duration">
-      <neoplasmTiming idref="neoplasm.timing"/>
-  </neoplasmTimingParameter>
+```xml
+<flipflopNeoplasmCenancestorFrequency id="neoplasmFrequencies">
+    <afalignment idref="alignment"/>
+    <neoplasmTiming idref="neoplasm.timing"/>
+    <frequencies>
+        <parameter id="origin.frequencies" value="0.5 0 0.5"/>
+    </frequencies>
+    <mu><parameter idref="flipflop.mu"/></mu>
+    <gamma><parameter idref="flipflop.gamma"/></gamma>
+</flipflopNeoplasmCenancestorFrequency>
+<neoplasmTimingParameter id="luca_height" quantity="height">
+    <neoplasmTiming idref="neoplasm.timing"/>
+</neoplasmTimingParameter>
+<neoplasmTimingParameter id="luca_branch" quantity="branch">
+    <neoplasmTiming idref="neoplasm.timing"/>
+</neoplasmTimingParameter>
+<neoplasmTimingParameter id="founder.duration" quantity="duration">
+    <neoplasmTiming idref="neoplasm.timing"/>
+</neoplasmTimingParameter>
+```
 
 This ties nu to mu and zeta to gamma. Independent rates can be supplied as:
-  <nu><parameter id="neoplasm.nu" value="0.04" lower="0"/></nu>
-  <zeta><parameter id="neoplasm.zeta" value="0.08" lower="0"/></zeta>
+
+```xml
+<nu><parameter id="neoplasm.nu" value="0.04" lower="0"/></nu>
+<zeta><parameter id="neoplasm.zeta" value="0.08" lower="0"/></zeta>
+```
+
 Place these inside the frequency model, or use references to shared rates.
 
 For a live methylated proportion, replace its frequencies child with:
-  <methylatedProportion>
-      <parameter id="origin.p" value="0.5" lower="0" upper="1"/>
-  </methylatedProportion>
+
+```xml
+<methylatedProportion>
+    <parameter id="origin.p" value="0.5" lower="0" upper="1"/>
+</methylatedProportion>
+```
 
 In cenancestorTreeLikelihood, reference:
-  <flipflopNeoplasmCenancestorFrequency idref="neoplasmFrequencies"/>
+
+```xml
+<flipflopNeoplasmCenancestorFrequency idref="neoplasmFrequencies"/>
+```
+
 Supply the same tree and the usual alignment, site, branch-rate and error
 models. Omit heightRules, cenancestorHeight and cenancestorBranch.
 
 Inside the prior, include timing once and attach the biological height prior
 to the derived accessor, for example:
 
-  <neoplasmTiming idref="neoplasm.timing"/>
-  <uniformPrior lower="0.0" upper="45.0">
-      <neoplasmTimingParameter idref="luca_height"/>
-  </uniformPrior>
+```xml
+<neoplasmTiming idref="neoplasm.timing"/>
+<uniformPrior lower="0.0" upper="45.0">
+    <neoplasmTimingParameter idref="luca_height"/>
+</uniformPrior>
+```
 
 Inside the operator schedule:
 
-  <randomWalkOperator windowSize="0.15" boundaryCondition="reflecting"
-                      autoOptimize="false" weight="5">
-      <parameter idref="lca.fraction"/>
-  </randomWalkOperator>
-  <uniformOperator weight="1">
-      <parameter idref="lca.fraction"/>
-  </uniformOperator>
-  <neoplasmTreeScale scaleFactor="0.8" weight="3">
-      <neoplasmTiming idref="neoplasm.timing"/>
-  </neoplasmTreeScale>
+```xml
+<randomWalkOperator windowSize="0.15" boundaryCondition="reflecting"
+                    autoOptimize="false" weight="5">
+    <parameter idref="lca.fraction"/>
+</randomWalkOperator>
+<uniformOperator weight="1">
+    <parameter idref="lca.fraction"/>
+</uniformOperator>
+<neoplasmTreeScale scaleFactor="0.8" weight="3">
+    <neoplasmTiming idref="neoplasm.timing"/>
+</neoplasmTreeScale>
+```
 
 Derived timing accessors are for priors and logging, not operator targets.
 
+## Source map and execution
 
-Source map and execution
-------------------------
 Paths are relative to PHYFUM/:
 
-  src/dr/evomodel/substmodel/FlipFlopNeoplasmCenancestorFrequencyModel.java
-    Founder generator, shared eigen backend and clonal frequency expansion.
-  src/dr/evomodel/tree/NeoplasmTimingModel.java
-    Shared geometry, support and prior-coordinate Jacobian.
-  src/dr/evomodel/operators/NeoplasmTreeScaleOperator.java
-    Joint internal-tree/stem proposal and its Hastings correction.
-  src/dr/evomodel/treelikelihood/CenancestorTreeLikelihood.java
-    Stem/founder integration, invalidation and geometry rejection.
-  src/dr/evomodelxml/substmodel/FlipFlopNeoplasmCenancestorFrequencyParser.java
-  src/dr/evomodelxml/tree/NeoplasmTimingParser.java
-  src/dr/evomodelxml/tree/NeoplasmTimingParameterParser.java
-  src/dr/evomodelxml/operators/NeoplasmTreeScaleOperatorParser.java
-  src/dr/evomodelxml/treelikelihood/CenancestorTreeLikelihoodParser.java
-    XML construction, input validation and shared timing wiring.
+```text
+src/dr/evomodel/substmodel/FlipFlopNeoplasmCenancestorFrequencyModel.java
+  Founder generator, shared eigen backend and clonal frequency expansion.
+src/dr/evomodel/tree/NeoplasmTimingModel.java
+  Shared geometry, support and prior-coordinate Jacobian.
+src/dr/evomodel/operators/NeoplasmTreeScaleOperator.java
+  Joint internal-tree/stem proposal and its Hastings correction.
+src/dr/evomodel/treelikelihood/CenancestorTreeLikelihood.java
+  Stem/founder integration, invalidation and geometry rejection.
+src/dr/evomodelxml/substmodel/FlipFlopNeoplasmCenancestorFrequencyParser.java
+src/dr/evomodelxml/tree/NeoplasmTimingParser.java
+src/dr/evomodelxml/tree/NeoplasmTimingParameterParser.java
+src/dr/evomodelxml/operators/NeoplasmTreeScaleOperatorParser.java
+src/dr/evomodelxml/treelikelihood/CenancestorTreeLikelihoodParser.java
+  XML construction, input validation and shared timing wiring.
+```
 
 Build/run from PHYFUM using a JDK compatible with source level 8:
-  JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-18.0.1.1.jdk/Contents/Home ant compile-all
-  /Library/Java/JavaVirtualMachines/jdk-18.0.1.1.jdk/Contents/Home/bin/java \
-    -cp 'build:src:lib/*' dr.app.beast.BeastMain -strict -beagle_off -seed 9234 \
-    examples/release/flipflop/sim1Neoplasm.xml
+
+```bash
+JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-18.0.1.1.jdk/Contents/Home ant compile-all
+/Library/Java/JavaVirtualMachines/jdk-18.0.1.1.jdk/Contents/Home/bin/java \
+  -cp 'build:src:lib/*' dr.app.beast.BeastMain -strict -beagle_off -seed 9234 \
+  examples/release/flipflop/sim1Neoplasm.xml
+```
 
 The example writes sim1Neoplasm logs and operator diagnostics. Overwriting
 is disabled; use a separate run directory with an absolute classpath, or
 adjust output names for additional runs.
 
+## Validation and practical limits
 
-Validation and practical limits
--------------------------------
 The implementation's validation uses:
-  JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-18.0.1.1.jdk/Contents/Home ant compile-all junit_flipflop
+
+```bash
+JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-18.0.1.1.jdk/Contents/Home ant compile-all junit_flipflop
+```
 
 All 48 FlipFlop tests pass across eleven suites with JDK 18. Inspect JUnit
 results as well as Ant's status, because the target can report build success
 despite a test failure. Coverage includes:
 
-  * Analytic tied-rate evolution, short-time rate direction, asymmetric
-    stationary limits, clonal expansion for S=1/2/5/10, and zero time/rates.
-  * Comparison with an independently assembled ComplexSubstitutionModel over
-    multiple rates/durations, including tiny rates and numerical failures.
-  * Required timing, rejected direct timing inputs with and without strict
-    XML checking, sample-age inference, explicit overrides, normalization,
-    live methylated proportions, and shared/independent rate parameters.
-  * Derived geometry/endpoints, fixed origin, read-only outputs, bounds,
-    inverse/Hastings calculations, dated tips and root-changing subtree slides.
-  * Likelihood cache versus full recalculation, store/restore and acceptance,
-    recovery after failed decomposition, and the timing-posterior wiring guard.
-  * Neoplasm timing and the regular model's height/branch likelihood modes.
+* Analytic tied-rate evolution, short-time rate direction, asymmetric
+  stationary limits, clonal expansion for S=1/2/5/10, and zero time/rates.
+* Comparison with an independently assembled ComplexSubstitutionModel over
+  multiple rates/durations, including tiny rates and numerical failures.
+* Required timing, rejected direct timing inputs with and without strict
+  XML checking, sample-age inference, explicit overrides, normalization,
+  live methylated proportions, and shared/independent rate parameters.
+* Derived geometry/endpoints, fixed origin, read-only outputs, bounds,
+  inverse/Hastings calculations, dated tips and root-changing subtree slides.
+* Likelihood cache versus full recalculation, store/restore and acceptance,
+  recovery after failed decomposition, and the timing-posterior wiring guard.
+* Neoplasm timing and the regular model's height/branch likelihood modes.
 
 Two seeded prior-only tests use 120,000 proposals each with 20,000 burn-in,
 mixing fraction, root and joint-scale moves. They recover analytic means for

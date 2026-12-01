@@ -1,10 +1,11 @@
-PHYFUM four-rate model, XML generator, and converter
-Date: 2026-10-08
-Updated: 2026-11-25
-Branch: dev
+# PHYFUM four-rate model, XML generator, and converter
 
-Project orientation
--------------------
+- **Date:** 2026-10-08
+- **Updated:** 2026-11-25
+- **Branch:** dev
+
+## Project orientation
+
 PHYFUM is the BEAST-based Java inference implementation. The model is in
 src/dr/evomodel/substmodel/FlipFlopModel.java and its XML interface is in
 src/dr/evomodelxml/substmodel/FlipFlopModelParser.java. Related code includes
@@ -17,8 +18,8 @@ simulate/ contains the Python simulator and XMLgenerator/createXML.py.
 examples/release/flipflop/ contains inference configurations, including
 sim1Absolute.xml. The separate flipflop repository was used only as reference.
 
-Changes
--------
+## Changes
+
 Compared flipflop's main and four-rate-params branches, specifically
 flipflop/flipflop_model.pyx:generateRateMatrix. Implemented its changes in
 PHYFUM's existing storeIntoAmat method. PHYFUM stores source states in rows;
@@ -26,43 +27,60 @@ the reference stores source states in columns, so the matrices are transposes.
 
 For state (k,m), k counts cells with one methylated allele and m counts cells
 with two methylated alleles. The modified transitions are:
-  (k,m) -> (k-1,m+1): k * (m*lambda/(S-1) + nu)
-  (k,m) -> (k-1,m):   k * ((S-m-k)*lambda/(S-1) + zeta)
+
+```text
+(k,m) -> (k-1,m+1): k * (m*lambda/(S-1) + nu)
+(k,m) -> (k-1,m):   k * ((S-m-k)*lambda/(S-1) + zeta)
+```
+
 The diagonal is now:
-  -(2*((k+m)*(S-m-k)+k*m)*lambda/(S-1)
-    + k*zeta + 2*m*gamma + 2*(S-m-k)*mu + k*nu)
+
+```text
+-(2*((k+m)*(S-m-k)+k*m)*lambda/(S-1)
+  + k*zeta + 2*m*gamma + 2*(S-m-k)*mu + k*nu)
+```
+
 All other transition expressions retain their original rates.
 
 The model supports independent nu and zeta variables and registers them for
 parameter-change notifications and state storage/restoration. Its original
 Java constructor remains available and delegates with nu=mu and zeta=gamma.
 
-XML behavior
-------------
+## XML behavior
+
 lambda, mu, and gamma remain required. nu and zeta are individually optional:
-  omitted nu   -> the same Variable object as mu
-  omitted zeta -> the same Variable object as gamma
+
+```text
+omitted nu   -> the same Variable object as mu
+omitted zeta -> the same Variable object as gamma
+```
+
 These are shared references, not copied initial values. Consequently, MCMC
 changes to mu or gamma automatically affect the corresponding omitted rate.
 Explicit parameter idref sharing is also supported.
 
 To use independent rates, add these children inside the existing flipflopModel:
 
-  <nu>
-      <parameter id="flipflop.nu" value="0.1" lower="0.0"/>
-  </nu>
-  <zeta>
-      <parameter id="flipflop.zeta" value="0.1" lower="0.0"/>
-  </zeta>
+```xml
+<nu>
+    <parameter id="flipflop.nu" value="0.1" lower="0.0"/>
+</nu>
+<zeta>
+    <parameter id="flipflop.zeta" value="0.1" lower="0.0"/>
+</zeta>
+```
 
 Add operators, priors, and log entries for these parameter IDs as appropriate
 when estimating them. Supplying a parameter alone does not schedule proposals.
 
-Generating four-rate XML
-------------------------
+## Generating four-rate XML
+
 From PHYFUM:
-  python3 simulate/XMLgenerator/methylationBetas2xml.py \
-    --input samples.csv --age 45 --four-rates --output analysisFourRates
+
+```bash
+python3 simulate/XMLgenerator/methylationBetas2xml.py \
+  --input samples.csv --age 45 --four-rates --output analysisFourRates
+```
 
 The four rates are mu, nu, gamma, and zeta. The cell-replacement rate lambda
 remains independent. The generator uses the original tied rates by default.
@@ -81,17 +99,19 @@ examples/release/flipflop/sim1AbsoluteFourRates.xml uses the same data and
 chain length as sim1Absolute.xml, with independent rates and its own
 sim1AbsoluteFourRates.ops/.log/.trees output names. The four-rate example
 also includes the reflected MRCA-height move documented in
-dev/reports/reflected-root-height.txt. In the XML generator that move is
+[reflected-root-height.md](reflected-root-height.md). In the XML generator that move is
 enabled separately with --mrca-sampling.
 
-Converting an existing XML
---------------------------
+## Converting an existing XML
+
 simulate/XMLgenerator/convert_to_four_rates.py uses only the Python 3.6+
 standard library. From PHYFUM:
 
-  python3 simulate/XMLgenerator/convert_to_four_rates.py analysis.xml
-  python3 simulate/XMLgenerator/convert_to_four_rates.py analysis.xml --suffix _four
-  python3 simulate/XMLgenerator/convert_to_four_rates.py analysis.xml chosen.xml --suffix _four
+```bash
+python3 simulate/XMLgenerator/convert_to_four_rates.py analysis.xml
+python3 simulate/XMLgenerator/convert_to_four_rates.py analysis.xml --suffix _four
+python3 simulate/XMLgenerator/convert_to_four_rates.py analysis.xml chosen.xml --suffix _four
+```
 
 The first command creates analysis_4param.xml, the second analysis_four.xml,
 and the third uses the exact output XML path chosen.xml. The suffix also
@@ -116,22 +136,26 @@ nonpositive or nonfinite initial values for the scaled rates. It protects
 the input and existing output files from overwrite. Suffixes must be nonempty
 and cannot contain path separators.
 
-Validation
-----------
+## Validation
+
 Used the installed JDK 18 to compile Java 8 source/target without changing
 build.xml. Build command from PHYFUM:
-  JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-18.0.1.1.jdk/Contents/Home ant compile-all junit_flipflop
+
+```bash
+JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-18.0.1.1.jdk/Contents/Home ant compile-all junit_flipflop
+```
 
 Compilation passed. The new TestFlipFlopFourRates suite passed all five tests:
-  - Hand-calculated asymmetric six-state matrix, including the explicit
-    diagonal before makeValid; zero rate-row sums and stochastic transitions.
-  - Original constructor and tied-rate updates with normalization and
-    supplied-frequency modes both enabled and disabled.
-  - Independent nu/zeta updates invalidate cached transition probabilities;
-    stored model states restore parameters and transition probabilities.
-  - Strict XML parsing of all four omission/override combinations, followed
-    by mu/gamma changes to check shared references and independent overrides.
-  - Explicit XML idref sharing without duplicate model variables.
+
+- Hand-calculated asymmetric six-state matrix, including the explicit
+  diagonal before makeValid; zero rate-row sums and stochastic transitions.
+- Original constructor and tied-rate updates with normalization and
+  supplied-frequency modes both enabled and disabled.
+- Independent nu/zeta updates invalidate cached transition probabilities;
+  stored model states restore parameters and transition probabilities.
+- Strict XML parsing of all four omission/override combinations, followed
+  by mu/gamma changes to check shared references and independent overrides.
+- Explicit XML idref sharing without duplicate model variables.
 
 The Ant target initially missed the empirical-frequency test because its
 package declaration did not match the path-derived test name. Commit
@@ -146,8 +170,10 @@ The converter's six tests cover customized settings, XML references and
 unique IDs, alignment text and comments, output suffixes and MLE readers,
 default and explicit CLI paths, invalid inputs and overwrite protection:
 
-  PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover \
-    -s simulate/XMLgenerator -p test_convert_to_four_rates.py -v
+```bash
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover \
+  -s simulate/XMLgenerator -p test_convert_to_four_rates.py -v
+```
 
 The compatibility tests ran with the installed Python. Python 3.6 and 3.7
 were unavailable for direct runtime verification.
@@ -160,8 +186,8 @@ operator reports included nu, zeta and the expanded joint rate/tree-time
 operator. The converted run also confirmed independent rate log columns
 and the _4param suffix on its .ops, .log and .trees outputs.
 
-SimulationStudy2 comparison
----------------------------
+## SimulationStudy2 comparison
+
 To check the four-rate implementation, we reran replicate 1 from each
 condition in simulationStudy2, fitting the four-rate model to the data
 simulated under the two-rate model. We compared the resulting accuracy
