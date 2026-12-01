@@ -84,17 +84,15 @@ public class CenancestorTreeLikelihoodParser extends AbstractXMLObjectParser {
         if (cenancestorFrequencyModel instanceof dr.evomodel.substmodel.FlipFlopNeoplasmCenancestorFrequencyModel) {
             dr.evomodel.tree.NeoplasmTimingModel timing =
                     ((dr.evomodel.substmodel.FlipFlopNeoplasmCenancestorFrequencyModel) cenancestorFrequencyModel).getTimingModel();
-            if (timing != null) {
-                if (xo.hasAttribute(HEIGHT_RULES) || cenancestor != null || cenancestorBranch != null) {
-                    throw new XMLParseException("neoplasmTiming supplies both heights; omit heightRules, cenancestorHeight and cenancestorBranch");
-                }
-                if (timing.getTree() != treeModel || !timing.isValid()) {
-                    throw new XMLParseException("Likelihood must use the valid tree from neoplasmTiming");
-                }
-                cenancestor = timing.getHeightParameter();
-                cenancestorBranch = timing.getBranchParameter();
-                heightRules = true;
+            if (xo.hasAttribute(HEIGHT_RULES) || cenancestor != null || cenancestorBranch != null) {
+                throw new XMLParseException("neoplasmTiming supplies both heights; omit heightRules, cenancestorHeight and cenancestorBranch");
             }
+            if (timing.getTree() != treeModel || !timing.isValid()) {
+                throw new XMLParseException("Likelihood must use the valid tree from neoplasmTiming");
+            }
+            cenancestor = timing.getHeightParameter();
+            cenancestorBranch = timing.getBranchParameter();
+            heightRules = true;
         }
 
         //Parameter AsStatistic=(Parameter) xo.getChild(USE_AS_STATISTIC);

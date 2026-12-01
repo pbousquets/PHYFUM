@@ -27,6 +27,11 @@ import javax.xml.parsers.DocumentBuilderFactory;
 
 /** Strict XML parsing and integration with the actual cenancestor likelihood. */
 public class TestFlipFlopNeoplasmParser extends TestCase {
+    private static final String TIMING = "<neoplasmTiming id='timing'><treeModel idref='treeModel'/>"
+            + "<originHeight><parameter id='origin' value='5'/></originHeight>"
+            + "<lcaFraction><parameter id='q' value='0.25'/></lcaFraction></neoplasmTiming>";
+    private static final String INFERRED_TIMING = TIMING.replace(
+            "<originHeight><parameter id='origin' value='5'/></originHeight>", "<patterns idref='patterns'/>");
     private static final String HEIGHTS = "<originHeight><parameter id='origin' value='5'/></originHeight>"
             + "<cenancestorHeight><parameter id='height' value='2'/></cenancestorHeight>";
     private static final String ROOT = "<frequencies><parameter id='root' value='0.5 0 0.5'/></frequencies>";
@@ -55,6 +60,8 @@ public class TestFlipFlopNeoplasmParser extends TestCase {
         XMLParser parser = new XMLParser(false, true);
         parser.addXMLObjectParser(new ParameterParser());
         parser.addXMLObjectParser(new FlipFlopNeoplasmCenancestorFrequencyParser());
+        parser.addXMLObjectParser(new dr.evomodelxml.tree.NeoplasmTimingParser());
+        store(parser, "treeModel", new TreeModel(new NewickImporter("(A:1,B:1);").importTree(null)));
         store(parser, "patterns", patterns);
         parser.parse(new StringReader("<beast>" + modelXml(attributes, origin, time, extraRates) + "</beast>"), false);
         return parser;
@@ -79,38 +86,35 @@ public class TestFlipFlopNeoplasmParser extends TestCase {
                         new Date(42, Units.Type.YEARS, false)},
                 {new Date(45, Units.Type.YEARS, false), new Date(45, Units.Type.YEARS, false)}
         }) {
-            XMLParser inferred = parse("", ROOT,
-                    "<cenancestorHeight><parameter id='height' value='40'/></cenancestorHeight>", "", datedPatterns(dates));
-            XMLParser expected = parse("", ROOT, HEIGHTS.replace("value='5'", "value='7'"), "");
+            XMLParser inferred = parse("", ROOT, INFERRED_TIMING, "", datedPatterns(dates));
+            XMLParser expected = parse("", ROOT, TIMING.replace("value='5'", "value='45'"), "");
+            assertEquals(45.0, frequencies(inferred).getTimingModel().getOriginHeight(), 0);
             assertSameFrequencies(frequencies(expected).getFrequencies(), frequencies(inferred).getFrequencies());
-            // The inferred origin is fixed, but the shared cenancestor height stays live.
-            parameter(inferred, "height").setParameterValue(0, 44);
-            expected = parse("", ROOT, HEIGHTS.replace("value='5'", "value='3'"), "");
-            assertSameFrequencies(frequencies(expected).getFrequencies(), frequencies(inferred).getFrequencies());
+            // The inferred origin is fixed while the LCA fraction remains live.
+            parameter(inferred, "q").setParameterValue(0, 1);
+            assertSameFrequencies(new double[]{0.5, 0, 0, 0, 0, 0.5}, frequencies(inferred).getFrequencies());
         }
     }
 
-    public void testZeroSampleAgeAndInferredOriginBeforeCenancestor() throws Exception {
-        Patterns zeroAge = datedPatterns(new Date(0, Units.Type.YEARS, false));
-        XMLParser parser = parse("", ROOT,
-                "<cenancestorHeight><parameter value='0'/></cenancestorHeight>", "", zeroAge);
-        assertSameFrequencies(new double[]{0.5, 0, 0, 0, 0, 0.5}, frequencies(parser).getFrequencies());
-        try {
-            parse("", ROOT, "<cenancestorHeight><parameter value='1'/></cenancestorHeight>", "", zeroAge);
-            fail("Negative inferred duration accepted");
-        } catch (XMLParseException expected) {
-            assertTrue(expected.getMessage().contains("originHeight must be greater than or equal to cenancestorHeight"));
+    public void testInferredOriginMustPrecedeRoot() throws Exception {
+        for (double age : new double[]{0, 1}) {
+            try {
+                parse("", ROOT, INFERRED_TIMING, "", datedPatterns(new Date(age, Units.Type.YEARS, false)));
+                fail("Origin at or below the MRCA accepted");
+            } catch (XMLParseException expected) {
+                assertTrue(expected.getMessage().contains("MRCA < origin"));
+            }
         }
     }
 
     public void testExplicitOriginOverridesSampleAges() throws Exception {
-        double[] expected = frequencies(parse("", ROOT, HEIGHTS, "")).getFrequencies();
+        double[] expected = frequencies(parse("", ROOT, TIMING, "")).getFrequencies();
         for (Patterns patterns : new Patterns[]{
                 datedPatterns(new Date(45, Units.Type.YEARS, false)),
                 datedPatterns((Date) null),
                 datedPatterns(new Date(45, Units.Type.YEARS, true))
         }) {
-            assertSameFrequencies(expected, frequencies(parse("", ROOT, HEIGHTS, "", patterns)).getFrequencies());
+            assertSameFrequencies(expected, frequencies(parse("", ROOT, TIMING, "", patterns)).getFrequencies());
         }
     }
 
@@ -127,7 +131,7 @@ public class TestFlipFlopNeoplasmParser extends TestCase {
         };
         for (Patterns patterns : invalid) {
             try {
-                parse("", ROOT, "<cenancestorHeight><parameter value='2'/></cenancestorHeight>", "", patterns);
+                parse("", ROOT, INFERRED_TIMING, "", patterns);
                 fail("Incompatible sample dates accepted");
             } catch (XMLParseException expected) {
                 assertTrue(expected.getMessage().contains("explicit originHeight"));
@@ -154,31 +158,39 @@ public class TestFlipFlopNeoplasmParser extends TestCase {
         }
     }
 
-    public void testHeightsDetermineDuration() throws Exception {
-        XMLParser heights = parse("", ROOT, HEIGHTS, "");
+    public void testTimingDeterminesDuration() throws Exception {
+        XMLParser parser = parse("", ROOT, TIMING, "");
         Parameter mu = new Parameter.Default(0.03);
         Parameter gamma = new Parameter.Default(0.02);
         FlipFlopNeoplasmCenancestorFrequencyModel expected = new FlipFlopNeoplasmCenancestorFrequencyModel(
                 new AFsequence(6), new Parameter.Default(new double[]{0.5, 0, 0.5}),
-                new Parameter.Default(3.0), mu, gamma, mu, gamma);
-        assertSameFrequencies(expected.getFrequencies(), frequencies(heights).getFrequencies());
-        parameter(heights, "height").setParameterValueQuietly(0, 5);
-        assertSameFrequencies(new double[]{0.5, 0, 0, 0, 0, 0.5}, frequencies(heights).getFrequencies());
+                frequencies(parser).getTimingModel(), mu, gamma, mu, gamma);
+        assertSameFrequencies(expected.getFrequencies(), frequencies(parser).getFrequencies());
+        assertEquals(3.0, frequencies(parser).getTimingModel().getFounderDuration(), 0);
+        parameter(parser, "q").setParameterValue(0, 1);
+        assertSameFrequencies(new double[]{0.5, 0, 0, 0, 0, 0.5}, frequencies(parser).getFrequencies());
     }
 
-    public void testRemovedElapsedTimeRejectedWithoutStrictChecking() throws Exception {
-        for (String time : new String[]{"<elapsedTime><parameter value='3'/></elapsedTime>",
-                HEIGHTS + "<elapsedTime><parameter value='3'/></elapsedTime>"}) {
-            XMLParser parser = new XMLParser(false, false);
-            parser.addXMLObjectParser(new ParameterParser());
-            parser.addXMLObjectParser(new FlipFlopNeoplasmCenancestorFrequencyParser());
-            store(parser, "patterns", new Patterns(new AFsequence(6)));
-            try {
-                parser.parse(new StringReader("<beast>" + modelXml("", ROOT, time, "") + "</beast>"), false);
-                fail("Removed elapsedTime option accepted");
-            } catch (XMLParseException expected) {
-                // No legacy elapsedTime input should silently change the intended duration.
-                assertTrue(expected.getMessage().contains("cenancestorHeight"));
+    public void testMissingOrLegacyTimingRejected() throws Exception {
+        for (boolean strict : new boolean[]{false, true}) {
+            for (String time : new String[]{"", HEIGHTS,
+                    "<elapsedTime><parameter value='3'/></elapsedTime>",
+                    TIMING + "<originHeight><parameter value='5'/></originHeight>",
+                    TIMING + "<cenancestorHeight><parameter value='2'/></cenancestorHeight>",
+                    TIMING + "<elapsedTime><parameter value='3'/></elapsedTime>"}) {
+                XMLParser parser = new XMLParser(false, strict);
+                parser.addXMLObjectParser(new ParameterParser());
+                parser.addXMLObjectParser(new FlipFlopNeoplasmCenancestorFrequencyParser());
+                parser.addXMLObjectParser(new dr.evomodelxml.tree.NeoplasmTimingParser());
+                store(parser, "patterns", new Patterns(new AFsequence(6)));
+                store(parser, "treeModel", new TreeModel(new NewickImporter("(A:1,B:1);").importTree(null)));
+                try {
+                    parser.parse(new StringReader("<beast>" + modelXml("", ROOT, time, "") + "</beast>"), false);
+                    fail("Missing or legacy neoplasm timing accepted");
+                } catch (XMLParseException expected) {
+                    if (!strict) assertTrue(expected.getMessage(),
+                            expected.getMessage().toLowerCase().contains("neoplasmtiming"));
+                }
             }
         }
     }
@@ -187,12 +199,12 @@ public class TestFlipFlopNeoplasmParser extends TestCase {
         for (String extra : new String[]{"", "<nu><parameter value='0.07'/></nu>",
                 "<zeta><parameter value='0.04'/></zeta>",
                 "<nu><parameter value='0.07'/></nu><zeta><parameter value='0.04'/></zeta>"}) {
-            XMLParser parser = parse("", ROOT, HEIGHTS, extra);
+            XMLParser parser = parse("", ROOT, TIMING, extra);
             parameter(parser, "mu").setParameterValue(0, 0.06);
             parameter(parser, "gamma").setParameterValue(0, 0.08);
             FlipFlopNeoplasmCenancestorFrequencyModel expected = new FlipFlopNeoplasmCenancestorFrequencyModel(
                     new AFsequence(6), new Parameter.Default(new double[]{0.5, 0, 0.5}),
-                    new Parameter.Default(3.0), new Parameter.Default(0.06), new Parameter.Default(0.08),
+                    frequencies(parser).getTimingModel(), new Parameter.Default(0.06), new Parameter.Default(0.08),
                     new Parameter.Default(extra.contains("<nu>") ? 0.07 : 0.06),
                     new Parameter.Default(extra.contains("<zeta>") ? 0.04 : 0.08));
             assertSameFrequencies(expected.getFrequencies(), frequencies(parser).getFrequencies());
@@ -200,32 +212,32 @@ public class TestFlipFlopNeoplasmParser extends TestCase {
     }
 
     public void testProportionSchemesAndNormalization() throws Exception {
-        double[] expected = frequencies(parse("", ROOT, HEIGHTS, "")).getFrequencies();
-        assertSameFrequencies(expected, frequencies(parse("methylatedProportion='0.5'", "", HEIGHTS, "")).getFrequencies());
+        double[] expected = frequencies(parse("", ROOT, TIMING, "")).getFrequencies();
+        assertSameFrequencies(expected, frequencies(parse("methylatedProportion='0.5'", "", TIMING, "")).getFrequencies());
         XMLParser attribute = parse("methylatedProportion='0.5'",
-                "<frequencies><parameter id='root' value='1'/></frequencies>", HEIGHTS, "");
+                "<frequencies><parameter id='root' value='1'/></frequencies>", TIMING, "");
         assertEquals(3, parameter(attribute, "root").getDimension());
         assertSameFrequencies(expected, frequencies(attribute).getFrequencies());
-        XMLParser live = parse("", "<methylatedProportion><parameter id='p' value='0.5'/></methylatedProportion>", HEIGHTS, "");
+        XMLParser live = parse("", "<methylatedProportion><parameter id='p' value='0.5'/></methylatedProportion>", TIMING, "");
         assertSameFrequencies(expected, frequencies(live).getFrequencies());
         parameter(live, "p").setParameterValue(0, 0.25);
-        assertSameFrequencies(frequencies(parse("methylatedProportion='0.25'", "", HEIGHTS, "")).getFrequencies(),
+        assertSameFrequencies(frequencies(parse("methylatedProportion='0.25'", "", TIMING, "")).getFrequencies(),
                 frequencies(live).getFrequencies());
         assertSameFrequencies(expected, frequencies(parse("normalize='true'",
-                "<frequencies><parameter value='2 0 2'/></frequencies>", HEIGHTS, "")).getFrequencies());
+                "<frequencies><parameter value='2 0 2'/></frequencies>", TIMING, "")).getFrequencies());
     }
 
     public void testInvalidXmlRejected() throws Exception {
         String[][] invalid = {
-                {"", "", HEIGHTS, ""},
-                {"", "<frequencies><parameter value='0.5 0.5'/></frequencies>", HEIGHTS, ""},
-                {"methylatedProportion='1.1'", "", HEIGHTS, ""},
-                {"normalize='true'", "<frequencies><parameter value='0 0 0'/></frequencies>", HEIGHTS, ""},
+                {"", "", TIMING, ""},
+                {"", "<frequencies><parameter value='0.5 0.5'/></frequencies>", TIMING, ""},
+                {"methylatedProportion='1.1'", "", TIMING, ""},
+                {"normalize='true'", "<frequencies><parameter value='0 0 0'/></frequencies>", TIMING, ""},
                 {"", ROOT, "<elapsedTime><parameter value='-1'/></elapsedTime>", ""},
-                {"", ROOT, HEIGHTS + "<elapsedTime><parameter value='3'/></elapsedTime>", ""},
+                {"", ROOT, TIMING + "<elapsedTime><parameter value='3'/></elapsedTime>", ""},
                 {"", ROOT, "<originHeight><parameter value='5'/></originHeight>", ""},
-                {"", ROOT, HEIGHTS, "<nu><parameter value='-0.1'/></nu>"},
-                {"", ROOT + "<methylatedProportion><parameter value='0.5'/></methylatedProportion>", HEIGHTS, ""}
+                {"", ROOT, TIMING, "<nu><parameter value='-0.1'/></nu>"},
+                {"", ROOT + "<methylatedProportion><parameter value='0.5'/></methylatedProportion>", TIMING, ""}
         };
         for (String[] input : invalid) {
             try {
@@ -265,7 +277,7 @@ public class TestFlipFlopNeoplasmParser extends TestCase {
         }
     }
 
-    public void testLikelihoodUpdatesInAllTimingModes() throws Exception {
+    public void testLikelihoodUpdatesWithNeoplasmTimingAndRegularModes() throws Exception {
         for (String mode : new String[]{"height", "branch", "fraction"}) {
             boolean fractionMode = mode.equals("fraction");
             boolean heightRules = !mode.equals("branch");
@@ -273,6 +285,7 @@ public class TestFlipFlopNeoplasmParser extends TestCase {
             parser.addXMLObjectParser(new ParameterParser());
             parser.addXMLObjectParser(new FlipFlopNeoplasmCenancestorFrequencyParser());
             parser.addXMLObjectParser(new CenancestorTreeLikelihoodParser());
+            parser.addXMLObjectParser(new dr.evomodelxml.substmodel.FlipFlopCenancestorFrequencyParser());
             parser.addXMLObjectParser(new dr.evomodelxml.tree.NeoplasmTimingParser());
             AFsequence type = new AFsequence(6);
             Taxa taxa = new Taxa();
@@ -295,30 +308,42 @@ public class TestFlipFlopNeoplasmParser extends TestCase {
                     + "<originHeight><parameter id='origin' value='5'/></originHeight>"
                     + "<lcaFraction><parameter id='q' value='0.25'/></lcaFraction></neoplasmTiming>";
             String xml = "<beast>" + (fractionMode ? timingXml : "")
-                    + modelXml("", ROOT, fractionMode ? "<neoplasmTiming idref='timing'/>" : HEIGHTS,
+                    + (fractionMode ? modelXml("", ROOT, "<neoplasmTiming idref='timing'/>",
                     "<nu><parameter id='nu' value='0.07'/></nu>")
+                    : "<flipflopCenancestorFrequency id='regular'><patterns idref='patterns'/>"
+                    + "<frequencies><parameter id='root' value='0.5 0 0 0 0 0.5'/></frequencies>"
+                    + "</flipflopCenancestorFrequency>")
                     + "<cenancestorTreeLikelihood id='likelihood'" + (fractionMode ? "" : " heightRules='" + heightRules + "'") + ">"
                     + "<patterns idref='patterns'/><treeModel idref='treeModel'/><siteModel idref='siteModel'/>"
                     + "<branchRates idref='branchRates'/><errorModel idref='errorModel'/>"
-                    + "<flipflopNeoplasmCenancestorFrequency idref='neoplasm'/>"
-                    + (fractionMode ? "" : "<cenancestorHeight><parameter idref='height'/></cenancestorHeight>"
+                    + (fractionMode ? "<flipflopNeoplasmCenancestorFrequency idref='neoplasm'/>"
+                    : "<flipflopCenancestorFrequency idref='regular'/>")
+                    + (fractionMode ? "" : "<cenancestorHeight><parameter id='height' value='2'/></cenancestorHeight>"
                     + "<cenancestorBranch><parameter id='branch' value='1'/></cenancestorBranch>")
                     + "</cenancestorTreeLikelihood></beast>";
             parser.parse(new StringReader(xml), false);
             CenancestorTreeLikelihood likelihood = (CenancestorTreeLikelihood) object(parser, "likelihood");
+            AbstractGeneralFrequencyModel model = (AbstractGeneralFrequencyModel)
+                    object(parser, fractionMode ? "neoplasm" : "regular");
             double original = likelihood.getLogLikelihood();
             assertTrue(Double.isFinite(original));
             // Follow the MCMC lifecycle: store, one evaluated proposal, then restore.
             // Only founder frequencies depend on nu here, testing listener propagation.
-            Runnable[] proposals = {
+            Runnable[] proposals = fractionMode ? new Runnable[]{
                     () -> parameter(parser, "nu").setParameterValue(0, 0.3),
-                    () -> parameter(parser, fractionMode ? "q" : heightRules ? "height" : "branch")
-                            .setParameterValue(0, fractionMode ? 0.6 : heightRules ? 3 : 2),
+                    () -> parameter(parser, "q").setParameterValue(0, 0.6),
                     () -> tree.setNodeHeight(tree.getRoot(), 1.5),
-                    () -> parameter(parser, fractionMode ? "q" : "origin").setParameterValue(0, fractionMode ? 0.8 : 6),
+                    () -> parameter(parser, "q").setParameterValue(0, 0.8),
                     () -> {
                         parameter(parser, "root").setParameterValue(0, 0.7);
                         parameter(parser, "root").setParameterValue(2, 0.3);
+                    }
+            } : new Runnable[]{
+                    () -> parameter(parser, heightRules ? "height" : "branch").setParameterValue(0, heightRules ? 3 : 2),
+                    () -> tree.setNodeHeight(tree.getRoot(), 1.5),
+                    () -> {
+                        parameter(parser, "root").setParameterValue(0, 0.7);
+                        parameter(parser, "root").setParameterValue(5, 0.3);
                     }
             };
             for (int i = 0; i < proposals.length; i++) {
@@ -326,10 +351,10 @@ public class TestFlipFlopNeoplasmParser extends TestCase {
                 proposals[i].run();
                 double changed = likelihood.getLogLikelihood();
                 assertTrue("Proposal " + i, Math.abs(changed - original) > 1e-6);
-                assertLikelihoodMatchesPartials("Proposal " + i, likelihood, frequencies(parser));
+                assertLikelihoodMatchesPartials("Proposal " + i, likelihood, model);
                 likelihood.restoreModelState();
                 assertEquals(original, likelihood.getLogLikelihood(), 1e-12);
-                assertLikelihoodMatchesPartials("Restored proposal " + i, likelihood, frequencies(parser));
+                assertLikelihoodMatchesPartials("Restored proposal " + i, likelihood, model);
                 likelihood.makeDirty();
                 assertEquals(original, likelihood.getLogLikelihood(), 1e-12);
             }
@@ -352,36 +377,32 @@ public class TestFlipFlopNeoplasmParser extends TestCase {
                 timing.setUsed();
                 assertEquals(original, likelihood.getLogLikelihood(), 1e-12);
             }
-            // A defective founder generator must give a rejected proposal (-infinity),
-            // not NaNs or an exception, and restoration must recover the likelihood.
-            likelihood.storeModelState();
-            parameter(parser, "gamma").setParameterValue(0, 0.0); // zeta shares gamma.
-            parameter(parser, "nu").setParameterValue(0, 0.06); // equals 2*mu.
-            assertEquals(Double.NEGATIVE_INFINITY, likelihood.getLogLikelihood(), 0.0);
-            likelihood.restoreModelState();
-            assertEquals(original, likelihood.getLogLikelihood(), 1e-12);
-            likelihood.makeDirty();
-            assertEquals(original, likelihood.getLogLikelihood(), 1e-12);
-            likelihood.storeModelState();
-            if (fractionMode) tree.setNodeHeight(tree.getRoot(), 6);
-            else parameter(parser, heightRules ? "height" : "branch").setParameterValue(0, 6);
-            assertEquals(Double.NEGATIVE_INFINITY, likelihood.getLogLikelihood(), 0.0);
-            likelihood.restoreModelState();
-            likelihood.makeDirty();
-            assertEquals(original, likelihood.getLogLikelihood(), 1e-12);
-            if (!fractionMode && heightRules) {
+            if (fractionMode) {
+                // A defective founder generator must give a rejected proposal (-infinity),
+                // not NaNs or an exception, and restoration must recover the likelihood.
                 likelihood.storeModelState();
-                tree.setNodeHeight(tree.getRoot(), 3); // Valid intree, but MRCA older than fixed C=2.
+                parameter(parser, "gamma").setParameterValue(0, 0.0); // zeta shares gamma.
+                parameter(parser, "nu").setParameterValue(0, 0.06); // equals 2*mu.
                 assertEquals(Double.NEGATIVE_INFINITY, likelihood.getLogLikelihood(), 0.0);
                 likelihood.restoreModelState();
+                assertEquals(original, likelihood.getLogLikelihood(), 1e-12);
                 likelihood.makeDirty();
                 assertEquals(original, likelihood.getLogLikelihood(), 1e-12);
             }
+            likelihood.storeModelState();
+            if (fractionMode) tree.setNodeHeight(tree.getRoot(), 6);
+            else if (heightRules) tree.setNodeHeight(tree.getRoot(), 3);
+            else parameter(parser, "branch").setParameterValue(0, -1);
+            assertEquals(Double.NEGATIVE_INFINITY, likelihood.getLogLikelihood(), 0.0);
+            likelihood.restoreModelState();
+            likelihood.makeDirty();
+            assertEquals(original, likelihood.getLogLikelihood(), 1e-12);
+
         }
     }
 
     private void assertLikelihoodMatchesPartials(String stage, CenancestorTreeLikelihood likelihood,
-            FlipFlopNeoplasmCenancestorFrequencyModel model) {
+            AbstractGeneralFrequencyModel model) {
         double actual = likelihood.getLogLikelihood();
         double[] partials = likelihood.getCenancestorPartials();
         double[] frequencies = model.getFrequencies();

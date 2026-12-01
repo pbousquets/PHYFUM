@@ -13,9 +13,9 @@ This avoids the S-1 denominator in the general substitution model at S=1.
 There is no cell replacement in this single-cell phase.
 
 Added and registered the flipflopNeoplasmCenancestorFrequency XML parser.
-The only change to the existing likelihood parser is an optional syntax rule
-for AbstractGeneralFrequencyModel, matching the type it already consumes.
-The likelihood computation itself requires no changes.
+The frequency model now requires NeoplasmTimingModel in both Java and XML
+(as of 2026-12-01). The likelihood obtains the derived LCA height and stem
+from this shared timing model. Regular PHYFUM retains its height/branch modes.
 
 Matrix and state conventions
 ----------------------------
@@ -48,61 +48,55 @@ an H founder produces S hemimethylated cells, not a mixture of U and M cells.
 
 Time coordinates and parameter sharing
 --------------------------------------
-Specify cenancestorHeight with an optional originHeight (scalar parameters).
-Duration is always originHeight - cenancestorHeight, using BEAST's backwards
-height axis. For contemporaneous samples aged 45 from origin time zero,
-originHeight=45; a cenancestorHeight of 40 gives five units of founder-cell
-evolution. The standalone elapsedTime XML option has been removed.
+Supply one neoplasmTiming model shared with the tree likelihood. On BEAST's
+backwards height axis, H is the fixed origin, R the tree root/MRCA, and
+q=(C-R)/(H-R) the sampled LCA fraction. The derived LCA height is C=R+q(H-R);
+founder duration is H-C=(1-q)(H-R). Support requires R<H and 0<=q<=1,
+including zero founder duration or zero LCA-MRCA branch length at the endpoints.
+Independent originHeight, cenancestorHeight and elapsedTime inputs are
+rejected inside flipflopNeoplasmCenancestorFrequency, even without -strict.
 
-If originHeight is omitted, the parser initializes it to the largest sample age
-in the supplied alignment. All alignment taxa must have finite, nonnegative
-forwards dates with matching units and a common origin. Missing dates, empty
-taxon lists, backwards dates, and incompatible units/origins produce an XML
-error requesting explicit originHeight. Dates must represent ages measured
-from the biological origin; arbitrary calendar dates do not encode that age.
-An explicit originHeight bypasses inference. The inferred origin
-is fixed input metadata, while cenancestorHeight remains live during sampling.
-Only alignment taxa are inspected; BEAST's global taxon date cache is not used.
+Inside neoplasmTiming, originHeight is optional. If omitted, supply the
+alignment there to infer H once from its largest sample age. All taxa must
+have finite, nonnegative forwards ages with matching units and origin.
+Missing/incompatible dates require explicit originHeight. Dates must represent
+ages from the biological origin; arbitrary calendar dates do not encode age.
+Explicit originHeight bypasses inference. H remains fixed during sampling;
+q and the tree determine the live LCA height. No global taxon date cache is used.
+For serial samples, express H in the same backwards coordinate system as the tree.
 
-Share the same cenancestorHeight parameter with the tree likelihood using
-idref. No cyclic model dependency is needed. Heights/proposals must keep the
-cenancestor between the tree root and the origin. A fixed origin at 45, for
-example, allows an upper bound of 45 on the cenancestor height. Invalid negative
-durations are rejected, not clipped. For serial samples, express the origin
-height in the same backwards coordinate system as the tree.
+The eigen cache is updated when rates change and stored/restored with the
+model. Frequencies use the live timing and origin distribution on each request.
+Timing changes propagate to likelihood listeners. Derived frequencies cannot
+be set via setFrequency; change the origin distribution instead.
 
-Parameters are registered for model-change notifications and MCMC restoration.
-The eigendecomposition is cached until a rate changes and stored/restored with
-the model. Frequencies are calculated from live duration and origin-frequency
-values on each request, also observing the quiet height updates made by
-branchRules mode. The output is derived and cannot be set via setFrequency;
-change the origin distribution instead.
-
-XML example fragment (the referenced alignment and rates must already exist)
----------------------------------------------------------------------------
+XML example fragment (the referenced alignment, tree and rates must already exist)
+---------------------------------------------------------------------------------
+  <neoplasmTiming id="neoplasm.timing" priorCoordinate="height">
+      <treeModel idref="treeModel"/>
+      <originHeight><parameter id="origin.height" value="45"/></originHeight>
+      <lcaFraction><parameter id="lca.fraction" value="0.5" lower="0" upper="1"/></lcaFraction>
+  </neoplasmTiming>
   <flipflopNeoplasmCenancestorFrequency id="neoplasmFrequencies">
-      <alignment idref="alignment"/>
+      <afalignment idref="alignment"/>
       <frequencies>
           <parameter id="origin.frequencies" value="0.5 0 0.5"/>
       </frequencies>
-      <originHeight>
-          <parameter id="origin.height" value="45"/>
-      </originHeight>
-      <cenancestorHeight>
-          <parameter id="luca_height" value="40" lower="0" upper="45"/>
-      </cenancestorHeight>
+      <neoplasmTiming idref="neoplasm.timing"/>
       <mu><parameter idref="flipflop.mu"/></mu>
       <gamma><parameter idref="flipflop.gamma"/></gamma>
       <nu><parameter id="neoplasm.nu" value="0.04" lower="0"/></nu>
       <zeta><parameter id="neoplasm.zeta" value="0.08" lower="0"/></zeta>
   </flipflopNeoplasmCenancestorFrequency>
 
-Inside the existing cenancestorTreeLikelihood, use:
-  <flipflopNeoplasmCenancestorFrequency idref="neoplasmFrequencies"/>
-  <cenancestorHeight><parameter idref="luca_height"/></cenancestorHeight>
+Inside cenancestorTreeLikelihood, reference neoplasmFrequencies and omit
+heightRules, cenancestorHeight and cenancestorBranch. Its tree must match
+the timing model's tree. Include neoplasmTiming exactly once in the prior.
+For the full example, derived-height accessors, priors and operators, see
+examples/release/flipflop/sim1Neoplasm.xml and neoplasm-sampling-implementation.txt.
 
-The originHeight block above may now be omitted when alignment sample ages
-encode the same origin (e.g. forwards ages 40, 45, 42 yield originHeight=45).
+To infer H, replace the originHeight block inside neoplasmTiming with
+<afalignment idref="alignment"/> (e.g. forwards ages 40,45,42 yield H=45).
 
 Both nu and zeta are individually optional; omission shares the actual mu or
 gamma parameter respectively. No lambda is required by the founder model.
@@ -134,8 +128,9 @@ remains deferred. No simulator or reference repository was edited.
 Validation
 ----------
 The results below describe the original implementation and subsequent parser
-changes. For validation after switching numerical backends, see the separate
-2026-11-09 report neoplasm-eigendecomposition.txt.
+changes and are historical. For the numerical backend see
+neoplasm-eigendecomposition.txt; for the mandatory timing API and current
+validation see the 2026-12-01 update in neoplasm-sampling-implementation.txt.
 
 Compiled all Java sources into a fresh temporary build, avoiding stale classes
 from the previous branch:
@@ -177,8 +172,8 @@ updates, zero age, negative inferred duration, explicit overrides (including
 missing or backwards sample dates), absent taxa/dates, nonfinite or negative
 ages, and mismatched date units/origins. No model or likelihood edits were needed.
 
-Removal of the standalone duration option
-----------------------------------------
+Removal of the standalone duration option (historical)
+-----------------------------------------------------
 cenancestorHeight is now required by the XML syntax, with originHeight optional.
 Legacy elapsedTime elements are rejected even with strict XML checking disabled.
 Negative initial durations report the required ordering of the two heights.

@@ -3,6 +3,7 @@ package dr.evomodel.substmodel;
 import dr.evolution.datatype.AFsequence;
 import dr.evolution.datatype.DataType;
 import dr.inference.model.Parameter;
+import dr.inference.model.Model;
 import dr.evomodel.tree.NeoplasmTimingModel;
 
 /**
@@ -14,44 +15,33 @@ import dr.evomodel.tree.NeoplasmTimingModel;
 public class FlipFlopNeoplasmCenancestorFrequencyModel extends AbstractGeneralFrequencyModel {
     private final Parameter initialFrequencies;
     private final boolean useMethylatedProportion;
-    private final Parameter elapsedTime;
+    private final NeoplasmTimingModel timing;
     private final Parameter mu, gamma, nu, zeta;
     private final FounderSubstitutionModel founderModel;
     private final int stateCount;
     private final int stemCells;
-    private NeoplasmTimingModel timing;
-
-    /** Bind the shared geometry; duration must be its live read-only output. */
-    public void setTimingModel(NeoplasmTimingModel timing) {
-        if (this.timing != null || elapsedTime != timing.getDurationParameter()) {
-            throw new IllegalArgumentException("Founder frequencies must use the shared timing duration");
-        }
-        this.timing = timing;
-        addModel(timing);
-    }
     public NeoplasmTimingModel getTimingModel() { return timing; }
-    public boolean hasValidDuration() {
-        double t = elapsedTime.getParameterValue(0);
-        return Double.isFinite(t) && t >= 0 && (timing == null || timing.isValid());
-    }
 
     public FlipFlopNeoplasmCenancestorFrequencyModel(DataType dataType, Parameter initialFrequencies,
-            Parameter elapsedTime, Parameter mu, Parameter gamma, Parameter nu, Parameter zeta) {
-        this(dataType, initialFrequencies, false, elapsedTime, mu, gamma, nu, zeta);
+            NeoplasmTimingModel timing, Parameter mu, Parameter gamma, Parameter nu, Parameter zeta) {
+        this(dataType, initialFrequencies, false, timing, mu, gamma, nu, zeta);
     }
 
     /** A live proportion p represents the origin distribution (1-p, 0, p). */
     public static FlipFlopNeoplasmCenancestorFrequencyModel fromMethylatedProportion(
-            DataType dataType, Parameter proportion, Parameter elapsedTime,
+            DataType dataType, Parameter proportion, NeoplasmTimingModel timing,
             Parameter mu, Parameter gamma, Parameter nu, Parameter zeta) {
         return new FlipFlopNeoplasmCenancestorFrequencyModel(dataType, proportion, true,
-                elapsedTime, mu, gamma, nu, zeta);
+                timing, mu, gamma, nu, zeta);
     }
 
     private FlipFlopNeoplasmCenancestorFrequencyModel(DataType dataType, Parameter initialFrequencies,
-            boolean useMethylatedProportion, Parameter elapsedTime,
+            boolean useMethylatedProportion, NeoplasmTimingModel timing,
             Parameter mu, Parameter gamma, Parameter nu, Parameter zeta) {
         super(dataType);
+        if (timing == null || !timing.isValid()) {
+            throw new IllegalArgumentException("Neoplasm frequencies require a valid neoplasmTiming model");
+        }
         if (!(dataType instanceof AFsequence)) {
             throw new IllegalArgumentException("Neoplasm frequencies require an AFsequence data type");
         }
@@ -62,24 +52,30 @@ public class FlipFlopNeoplasmCenancestorFrequencyModel extends AbstractGeneralFr
         }
         this.initialFrequencies = initialFrequencies;
         this.useMethylatedProportion = useMethylatedProportion;
-        this.elapsedTime = elapsedTime;
+        this.timing = timing;
         this.mu = mu;
         this.gamma = gamma;
         this.nu = nu;
         this.zeta = zeta;
         // Validate inputs before constructing the shared eigendecomposition model.
         getOriginFrequencies();
-        scalar(elapsedTime, "elapsedTime");
         validateRates();
         founderModel = new FounderSubstitutionModel(mu, gamma, nu, zeta);
         addModel(founderModel); // Includes the eigen cache in MCMC store/restore.
+        addModel(timing);
         addVariable(initialFrequencies);
         initialFrequencies.addBounds(new Parameter.DefaultBounds(1.0, 0.0,
                 initialFrequencies.getDimension()));
-        for (Parameter parameter : new Parameter[]{elapsedTime, mu, gamma, nu, zeta}) {
+        for (Parameter parameter : new Parameter[]{mu, gamma, nu, zeta}) {
             addVariable(parameter); // Shared rates are registered only once.
             parameter.addBounds(new Parameter.DefaultBounds(Double.POSITIVE_INFINITY, 0.0, 1));
         }
+    }
+
+    @Override
+    protected void handleModelChangedEvent(Model model, Object object, int index) {
+        // Propagate tree/fraction changes to the likelihood using these frequencies.
+        fireModelChanged(object, index);
     }
 
     public int getFrequencyCount() {
@@ -96,7 +92,10 @@ public class FlipFlopNeoplasmCenancestorFrequencyModel extends AbstractGeneralFr
 
     public double[] getFrequencies() {
         double[] initial = getOriginFrequencies();
-        double time = scalar(elapsedTime, "elapsedTime");
+        if (!timing.isValid()) {
+            throw new IllegalArgumentException("Invalid neoplasmTiming state");
+        }
+        double time = timing.getFounderDuration();
         validateRates();
         double[] transition = new double[9];
         if (time == 0) {
@@ -113,8 +112,7 @@ public class FlipFlopNeoplasmCenancestorFrequencyModel extends AbstractGeneralFr
                 frequencies[clonalStates[destination]] += initial[source] * transition[3 * source + destination];
             }
         }
-        // Only the rate decomposition is cached. Read time and origin frequencies live:
-        // branchRules can update cenancestorHeight quietly without a change event.
+        // Only the rate decomposition is cached. Duration is derived from the live tree and fraction.
         return frequencies;
     }
 

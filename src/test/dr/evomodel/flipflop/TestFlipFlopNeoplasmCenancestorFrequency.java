@@ -1,6 +1,9 @@
 package test.dr.evomodel.flipflop;
 
 import dr.evolution.datatype.AFsequence;
+import dr.evolution.io.NewickImporter;
+import dr.evomodel.tree.NeoplasmTimingModel;
+import dr.evomodel.tree.TreeModel;
 import dr.evomodel.substmodel.ComplexSubstitutionModel;
 import dr.evomodel.substmodel.FlipFlopNeoplasmCenancestorFrequencyModel;
 import dr.evomodel.substmodel.FrequencyModel;
@@ -15,8 +18,20 @@ public class TestFlipFlopNeoplasmCenancestorFrequency extends TestCase {
             double time, double mu, double gamma, double nu, double zeta) {
         return new FlipFlopNeoplasmCenancestorFrequencyModel(
                 new AFsequence((cells + 1) * (cells + 2) / 2), new Parameter.Default(initial),
-                new Parameter.Default(time), new Parameter.Default(mu), new Parameter.Default(gamma),
+                timing(time), new Parameter.Default(mu), new Parameter.Default(gamma),
                 new Parameter.Default(nu), new Parameter.Default(zeta));
+    }
+
+    /** A zero-height root keeps the requested duration exact, including very short times. */
+    private NeoplasmTimingModel timing(double duration) {
+        TreeModel tree;
+        try {
+            tree = new TreeModel(new NewickImporter("(A:0,B:0);").importTree(null));
+        } catch (java.io.IOException | dr.evolution.io.Importer.ImportException error) {
+            throw new AssertionError(error);
+        }
+        return new NeoplasmTimingModel(tree, new Parameter.Default(duration > 0 ? 2 * duration : 1),
+                new Parameter.Default(duration > 0 ? 0.5 : 1 - duration), true);
     }
 
     private void assertDistribution(double[] expected, double[] actual) {
@@ -169,16 +184,17 @@ public class TestFlipFlopNeoplasmCenancestorFrequency extends TestCase {
 
     public void testIndependentRateUpdatesCacheAndAcceptRestore() {
         Parameter initial = new Parameter.Default(new double[]{0.2, 0.3, 0.5});
-        Parameter time = new Parameter.Default(0.0);
+        NeoplasmTimingModel timing = timing(2.0);
+        timing.getFractionParameter().setParameterValue(0, 1.0);
         Parameter[] rates = {new Parameter.Default(0.3), new Parameter.Default(0.2),
                 new Parameter.Default(0.7), new Parameter.Default(0.4)};
         FlipFlopNeoplasmCenancestorFrequencyModel model = new FlipFlopNeoplasmCenancestorFrequencyModel(
-                new AFsequence(3), initial, time, rates[0], rates[1], rates[2], rates[3]);
+                new AFsequence(3), initial, timing, rates[0], rates[1], rates[2], rates[3]);
         ComplexSubstitutionModel backend = (ComplexSubstitutionModel) model.getModel(0);
         double[][] eigenvectors = backend.getEigenVectors();
         // Store before the first nonzero duration: eigen state must already exist.
         model.storeModelState();
-        time.setParameterValueQuietly(0, 2.0);
+        timing.getFractionParameter().setParameterValue(0, 0.5);
         assertDistribution(backendFrequencies(initial.getParameterValues(), 2, 0.3, 0.2, 0.7, 0.4),
                 model.getFrequencies());
         assertSame(eigenvectors, backend.getEigenVectors());
@@ -207,7 +223,7 @@ public class TestFlipFlopNeoplasmCenancestorFrequency extends TestCase {
         Parameter nu = new Parameter.Default(0.5);
         FlipFlopNeoplasmCenancestorFrequencyModel model = new FlipFlopNeoplasmCenancestorFrequencyModel(
                 new AFsequence(3), new Parameter.Default(new double[]{1, 0, 0}),
-                new Parameter.Default(2.0), new Parameter.Default(0.4), new Parameter.Default(0.0),
+                timing(2.0), new Parameter.Default(0.4), new Parameter.Default(0.0),
                 nu, new Parameter.Default(0.0));
         double[] original = model.getFrequencies();
         model.storeModelState();
@@ -217,17 +233,17 @@ public class TestFlipFlopNeoplasmCenancestorFrequency extends TestCase {
         assertDistribution(original, model.getFrequencies());
     }
 
-    public void testParameterChangesQuietTimeChangesAndRestore() {
+    public void testParameterAndTimingChangesAndRestore() {
         Parameter initial = new Parameter.Default(new double[]{0.5, 0, 0.5});
-        Parameter time = new Parameter.Default(2.0);
+        NeoplasmTimingModel timing = timing(2.0);
         Parameter mu = new Parameter.Default(0.3);
         Parameter gamma = new Parameter.Default(0.2);
         FlipFlopNeoplasmCenancestorFrequencyModel model = new FlipFlopNeoplasmCenancestorFrequencyModel(
-                new AFsequence(3), initial, time, mu, gamma, mu, gamma);
+                new AFsequence(3), initial, timing, mu, gamma, mu, gamma);
         double[] original = model.getFrequencies();
         model.storeModelState();
         mu.setParameterValue(0, 0.6);
-        time.setParameterValueQuietly(0, 4.0);
+        timing.getFractionParameter().setParameterValue(0, 0.0);
         initial.setParameterValue(0, 0.2);
         initial.setParameterValue(2, 0.8);
         assertDistribution(model(1, new double[]{0.2, 0, 0.8}, 4, 0.6, 0.2, 0.6, 0.2).getFrequencies(),
@@ -242,7 +258,7 @@ public class TestFlipFlopNeoplasmCenancestorFrequency extends TestCase {
         Parameter gamma = new Parameter.Default(0.2);
         FlipFlopNeoplasmCenancestorFrequencyModel model =
                 FlipFlopNeoplasmCenancestorFrequencyModel.fromMethylatedProportion(new AFsequence(6),
-                        proportion, new Parameter.Default(2.0), mu, gamma, mu, gamma);
+                        proportion, timing(2.0), mu, gamma, mu, gamma);
         for (double p : new double[]{0, 0.25, 1}) {
             proportion.setParameterValue(0, p);
             assertDistribution(model(2, new double[]{1-p, 0, p}, 2, 0.3, 0.2, 0.3, 0.2).getFrequencies(),
@@ -251,6 +267,14 @@ public class TestFlipFlopNeoplasmCenancestorFrequency extends TestCase {
     }
 
     public void testInvalidInputsRejected() {
+        Parameter rate = new Parameter.Default(0.2);
+        try {
+            new FlipFlopNeoplasmCenancestorFrequencyModel(new AFsequence(3),
+                    new Parameter.Default(new double[]{1, 0, 0}), null, rate, rate, rate, rate);
+            fail("Missing neoplasmTiming accepted");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("neoplasmTiming"));
+        }
         double[][] invalidFrequencies = {{0.5, 0.5}, {0.2, 0.2, 0.2}, {-0.1, 0.5, 0.6},
                 {Double.NaN, 0, 1}, {Double.POSITIVE_INFINITY, 0, 0}};
         for (double[] frequencies : invalidFrequencies) {

@@ -3,7 +3,7 @@ package dr.evomodelxml.tree;
 import dr.evolution.alignment.PatternList;
 import dr.evomodel.tree.NeoplasmTimingModel;
 import dr.evomodel.tree.TreeModel;
-import dr.evomodelxml.substmodel.FlipFlopNeoplasmCenancestorFrequencyParser;
+import dr.evolution.util.Date;
 import dr.inference.model.Parameter;
 import dr.xml.*;
 
@@ -17,7 +17,7 @@ public class NeoplasmTimingParser extends AbstractXMLObjectParser {
         } else {
             PatternList patterns = (PatternList) xo.getChild(PatternList.class);
             if (patterns == null) throw new XMLParseException("neoplasmTiming requires originHeight or an alignment with sample ages");
-            origin = FlipFlopNeoplasmCenancestorFrequencyParser.inferOriginHeight(patterns);
+            origin = inferOriginHeight(patterns);
         }
         String coordinate = xo.getAttribute("priorCoordinate", "height");
         if (!coordinate.equals("height") && !coordinate.equals("branch") && !coordinate.equals("fraction")) {
@@ -28,6 +28,39 @@ public class NeoplasmTimingParser extends AbstractXMLObjectParser {
                     (Parameter) xo.getElementFirstChild("lcaFraction"), !coordinate.equals("fraction"));
         } catch (IllegalArgumentException e) { throw new XMLParseException(e.getMessage()); }
     }
+    /** Infer once from this alignment's ages, avoiding BEAST's global taxon date cache. */
+    private static Parameter inferOriginHeight(PatternList patterns) throws XMLParseException {
+        final String guidance = "; supply an explicit originHeight instead";
+        final int count;
+        try {
+            count = patterns.getTaxonCount();
+        } catch (RuntimeException error) {
+            throw new XMLParseException("Cannot infer originHeight without alignment taxa" + guidance);
+        }
+        if (count == 0) {
+            throw new XMLParseException("Cannot infer originHeight from an empty taxon list" + guidance);
+        }
+        Date reference = null;
+        double maximumAge = 0;
+        for (int i = 0; i < count; i++) {
+            Date date = patterns.getTaxon(i).getDate();
+            if (date == null || date.isBackwards() || !Double.isFinite(date.getTimeValue())
+                    || date.getTimeValue() < 0 || !Double.isFinite(date.getOrigin())) {
+                throw new XMLParseException("Cannot infer originHeight: sample " + patterns.getTaxonId(i)
+                        + " must have a finite nonnegative forwards age" + guidance);
+            }
+            if (reference != null && (date.getUnits() != reference.getUnits()
+                    || date.getOrigin() != reference.getOrigin())) {
+                throw new XMLParseException("Cannot infer originHeight: sample ages must use the same units and origin"
+                        + guidance);
+            }
+            reference = date;
+            maximumAge = Math.max(maximumAge, date.getTimeValue());
+        }
+        // The dates are fixed input metadata; the LCA fraction remains a live parameter.
+        return new Parameter.Default(maximumAge);
+    }
+
     public String getParserDescription() {
         return "LCA fraction (C-R)/(H-R). Include once in the prior: height (default) or branch coordinates add log(H-R); fraction coordinates do not.";
     }

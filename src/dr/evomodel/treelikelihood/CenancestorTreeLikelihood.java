@@ -562,10 +562,6 @@ public class CenancestorTreeLikelihood extends AbstractTreeLikelihood {
                 || getCenancestorBranch() < 0 || getCenancestorHeight() < treeModel.getNodeHeight(treeModel.getRoot())) {
             return Double.NEGATIVE_INFINITY;
         }
-        if (cenancestorFrequencyModel instanceof dr.evomodel.substmodel.FlipFlopNeoplasmCenancestorFrequencyModel
-                && !((dr.evomodel.substmodel.FlipFlopNeoplasmCenancestorFrequencyModel) cenancestorFrequencyModel).hasValidDuration()) {
-            return Double.NEGATIVE_INFINITY;
-        }
 
         if (patternLogLikelihoods == null) {
             patternLogLikelihoods = new double[patternCount];

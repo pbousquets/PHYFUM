@@ -125,8 +125,9 @@ with <neoplasmTiming idref="neoplasm.timing"/>. Supply the usual alignment,
 origin frequencies (e.g. 0.5 0 0.5) or methylatedProportion, and rate references.
 The tree likelihood automatically gets timing from this frequency model:
 omit heightRules, cenancestorHeight and cenancestorBranch there. Mixed modes
-and a different timing/tree object are rejected. Existing height/branch XML
-continues to work without neoplasmTiming.
+and a different timing/tree object are rejected. As of 2026-12-01, neoplasmTiming
+is mandatory for neoplasm frequencies in both Java and XML. Existing height/branch
+XML remains supported only for regular PHYFUM frequency models.
 
 In the prior include <neoplasmTiming idref="neoplasm.timing"/> exactly once,
 and put the chosen LCA prior on <neoplasmTimingParameter idref="luca_height"/>.
@@ -156,9 +157,9 @@ New classes: NeoplasmTimingModel, NeoplasmTreeScaleOperator, and their timing,
 derived-parameter and operator parsers. Existing neoplasm model/parser bind to
 the shared timing object. CenancestorTreeLikelihood skips writes to derived
 heights, invalidates founder/stem calculations on timing changes, and rejects
-invalid geometry before exponentiation. Its legacy neoplasm modes also reject
-negative founder durations and negative stems instead of passing them to the
-numerical backend. Tree bounds and fixed dated tips are respected. No clipping
+invalid geometry before exponentiation. Legacy neoplasm timing modes have been
+removed; regular PHYFUM retains height/branch modes and negative-stem rejection.
+Tree bounds and fixed dated tips are respected. No clipping
 of invalid proposals or new fixed epsilon on branch lengths is introduced.
 
 No core TreeModel, BEAST tree operator, general matrix code, or flipflop
@@ -202,3 +203,36 @@ the need for longer chains, multiple seeds, and biological-prior sensitivity
 analysis before inference. The data may weakly identify allocation even when
 the operators explore it readily. The earlier design report remains useful
 background, but this entry describes the implemented API and current defaults.
+
+Mandatory timing simplification — 2026-12-01
+-------------------------------------------
+Branch: neoplasm-timing-only_AI
+
+The neoplasm frequency constructor and methylated-proportion factory now take
+a required NeoplasmTimingModel. Removed the standalone duration field,
+post-construction binding setter, and redundant legacy-duration likelihood guard.
+Founder duration is read directly from shared timing. Model-change events
+propagate to frequency listeners, including tree and fraction proposals.
+
+The frequency XML parser requires neoplasmTiming and rejects direct originHeight,
+cenancestorHeight and elapsedTime inputs. Sample-age inference now belongs to
+NeoplasmTimingParser; its validation and explicit-origin override are preserved.
+The shared likelihood retains heightRules/branchRules for regular PHYFUM,
+while neoplasm always uses the timing model's tree and derived heights.
+The existing sim1Neoplasm.xml already follows this contract and needs no edits.
+
+The coordinate Jacobian, prior choices, operators, rates and methylated-proportion
+semantics are unchanged. Older neoplasm XML using independent heights must move
+originHeight into neoplasmTiming, supply lcaFraction, and remove the likelihood's
+legacy height/branch inputs. Include timing once in the prior as before.
+
+Validation with JDK 18: ant compile-all junit_flipflop passed all 48 tests
+across eleven suites, with zero failures or errors. Tests cover mandatory
+timing and rejection of old inputs with strict checking enabled and disabled,
+age inference and explicit overrides, live proportions/rates, and likelihood
+updates, invalid proposals and restoration in neoplasm timing and both regular
+height/branch modes. Existing timing/prior/operator tests also pass.
+
+A temporary 100-step copy of sim1Neoplasm.xml completed with
+-strict -beagle_off -seed 715 in /private/tmp/phyfum-timing-only.ReM5kM/.
+This verifies execution only, not convergence. git diff --check passed.
