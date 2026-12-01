@@ -13,9 +13,9 @@ This is a planning report. No simulator or batch-script code has been changed, a
 - `Ne` is the haploid effective population size, representing an effective number of crypts. A fixed generation duration converts evolutionary time to years.
 - Prefer an established package, including an R dependency when useful.
 - Target 4–50 tips and total ages of 5–100 years.
-- Explore effective crypt counts around 100–1000 and generation durations on the order of years. These are tentative biological values, not calibrated estimates or hard input limits.
+- Test the biologically informed baseline `Ne=10000` and `g=0.3` years described below. Retain the earlier exploratory effective crypt counts of 100–1000 and generation durations on the order of years for sensitivity checks.
 
-The plan is sufficiently specified to guide implementation. Keep `Ne` and generation duration as explicit positive inputs, with the generation duration fixed within each simulation. Do not choose a biological default for either from the tentative ranges. Use the required haploid convention `c=Ne*g`, where `g` is years per effective crypt generation and `c` is the pairwise coalescence time scale. Calibration can be refined later without changing the sampling method.
+The plan is sufficiently specified to guide implementation. Keep `Ne` and generation duration as explicit positive inputs, with the generation duration fixed within each simulation. Use the biologically informed defaults below as a named test baseline; keep both parameters configurable. Use the required haploid convention `c=Ne*g`, where `g` is years per effective crypt generation and `c` is the pairwise coalescence time scale. Calibration can be refined later without changing the sampling method.
 
 ## What the simulator currently does
 
@@ -147,6 +147,18 @@ This grid spans `c=100–10000` years and unconditioned mean crown heights of 15
 
 Use a small pilot across representative parameter combinations and larger distribution checks at selected cases. Measure separately the probability of satisfying the age bound under an ordinary coalescent and the acceptance of the additional lower crown-height cutoff under direct bounded sampling. If the package fails the numerical checks, evaluate an established stable alternative or a focused upstream numerical fix before integrating it; do not fall back to infeasible ordinary rejection or output rescaling.
 
+### Biologically informed defaults to test
+
+| Parameter | Baseline value |
+| --- | --- |
+| Haploid effective crypt population size `Ne` | 10,000 |
+| Generation duration `g` | 0.3 years |
+| Pairwise coalescence time scale `c=Ne*g` | 3,000 years |
+
+These user-selected defaults are rounded Barrett’s esophagus estimates based on [Kostadinov et al. (2013), NSAIDs Modulate Clonal Evolution in Barrett’s Esophagus](https://doi.org/10.1371/journal.pgen.1003553). For this simulation baseline, we approximate haploid `Ne` by the number of dividing crypts at a given time point. This approximation probably overestimates the coalescent effective population size; it is a modeling interpretation of the crypt estimates, not a direct estimate of coalescent `Ne` from the paper.
+
+Test this baseline across 4–50 tips, total ages `H` of 5–100 years, and the same broad, narrow, and long-stem intervals used for validation. Retain smaller `Ne` values as sensitivity checks on the possible overestimate. These defaults define a biological test scenario; they do not impose input limits. Under the haploid convention, the unconditioned mean crown height is `2*3000*(1-1/n)` years, so age conditioning remains strong across this range.
+
 ## Implementation sequence
 
 First repair the existing simulator independently of the population-size rescaling change. Verify and commit these fixes before starting the coalescent work.
@@ -182,6 +194,6 @@ The source and batch signatures were inspected without editing them. An arithmet
 
 The default `python3` interpreter is Python 3.14 and lacks the simulator's scientific dependencies. `Rscript` is available. No full simulator run or package installation was performed during this planning review; the user's intended Python environment still needs to be identified.
 
-No additional biological estimate is required to finalize this plan. Actual runs must supply `Ne` and a fixed generation duration; uncertainty in those values should be explored with sensitivity analyses rather than hidden defaults. Their calibration remains an empirical question.
+No additional biological estimate is required to finalize this plan. Use the named biological test baseline `Ne=10000`, `g=0.3` years alongside the exploratory validation grid, and record the actual values for every run. Both parameters remain configurable; sensitivity analyses should cover uncertainty in their calibration and the possible overestimate of effective population size.
 
 At implementation time, identify the intended Python environment, repair all three existing batch entry points with the identity division model and zero fission rate, verify the downstream population-size convention, and validate the R package in the strongly conditioned regime. These are implementation checks, not reasons to keep the planning task open. Implementation has not started.
