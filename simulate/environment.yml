@@ -1,0 +1,15 @@
+name: phyfum-simulator
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.12.16
+  - numpy=2.5.5
+  - scipy=1.18.1
+  - pandas=3.1.2
+  - biopython=1.88
+  - msprime=1.4.5
+  - click=8.5.1
+  - matplotlib=3.11.2
+  - seaborn=0.13.2
+  - tqdm=4.70.1
