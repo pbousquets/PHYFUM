@@ -1,16 +1,13 @@
 Neoplasm LCA sampling implementation
-Date: 2026-11-10
-Branch: neoplasm-sampling_AI
-Base: neoplasm-eigendecomposition_AI, 27602e4dd
 
 Summary
 -------
-Implemented a shared fraction-based timing model, a joint internal-tree/stem
-scaling operator, origin/support guards, XML interfaces, and a runnable example.
-The example now places prior information on absolute LCA height, as requested,
-instead of on LCA-MRCA branch length. It retains the coalescent prior on the
-intree, which already informs the MRCA. No extra stem prior is required.
-This is a practical starting strategy, not a claim of optimal mixing.
+NeoplasmTimingModel provides shared fraction-based timing, support checks,
+and XML interfaces. NeoplasmTreeScaleOperator jointly scales internal-tree
+heights and the LCA-MRCA branch. The runnable example places a prior on absolute
+LCA height and a coalescent prior on the intree, which also informs the MRCA.
+No extra stem prior is required. This is a practical sampling strategy;
+optimal mixing depends on the data and priors.
 
 Coordinates and state
 ---------------------
@@ -24,18 +21,19 @@ q is the fraction measured from MRCA towards origin, NOT forwards from origin:
 
 The tree and q are the independent sampled quantities. C, B and A are live,
 read-only Parameters. All partitions must share one NeoplasmTimingModel for
-the same tree. H is inferred once from the alignment ages using the existing
-inference routine, or supplied explicitly. It is fixed, not sampled: explicit
+the same tree. NeoplasmTimingParser infers H once from alignment ages,
+or accepts an explicit originHeight. It is fixed, not sampled: explicit
 origin parameters receive equal lower/upper bounds, and changing their value
-makes the timing state invalid. The standalone elapsedTime XML option remains
-removed. This change does not alter rates, origin frequencies, methylated-
-proportion semantics, or the shared eigendecomposition backend.
+makes the timing state invalid. The neoplasm frequency constructor and
+methylated-proportion factory require NeoplasmTimingModel and read founder
+duration directly from it. The frequency model forwards timing-change events
+to its listeners.
 
 Support requires a valid finite tree with nonnegative heights, R<H, and
 0<=q<=1. A=0 and B=0 are allowed; R=H is excluded because q would be undefined.
-Ordinary tree moves leave q fixed, deriving C/B/A from the new root even when
-the root's identity changes. No new dynamic LCA upper bound is imposed on
-individual tree nodes, so legacy tree/topology operators need no edits.
+Ordinary tree moves leave q fixed, deriving C/B/A from the root even when
+its identity changes. Individual tree nodes have no dynamic LCA upper bound;
+the timing model checks the complete geometry before likelihood evaluation.
 
 Operators
 ---------
@@ -44,7 +42,7 @@ Operators
    ratio is zero. Keep the window within [0,1] for this bounded coordinate.
 2. Global allocation: existing uniformOperator on q, weight 1. This is a
    symmetric independence proposal, not a conditional posterior/Gibbs draw.
-3. New neoplasmTreeScale, initial scaleFactor=0.8, weight 3. Draw
+3. neoplasmTreeScale, initial scaleFactor=0.8, weight 3. Draw
    s uniformly from [scaleFactor,1/scaleFactor], then propose:
      h_i'=s h_i for all K internal heights; R'=sR; B'=sB; C'=sC
      q'=s q(H-R)/(H-sR).
@@ -55,15 +53,14 @@ Operators
    operation as scaling the tree at fixed q. Proposed origin crossings and
    parents below dated tips are rejected; draws are not repeatedly resampled.
 4. Keep ordinary topology, node-height and rate operators. The example also
-   retains its existing rate/tree up-down move, which now keeps q fixed.
+   includes a rate/tree up-down move that keeps q fixed.
    This is a valid proposal, but not an exact likelihood-preserving symmetry:
    a fixed H breaks compensation of founder duration by reciprocal rate scaling.
 
-The first smoke run exposed an existing BEAST tuning hazard: when fraction
-acceptance is very high, unconstrained reflected-window adaptation can grow
-the window beyond useful floating-point precision. The final example disables
-that adaptation and uses the uniform move for larger jumps. Joint tree-scale
-tuning remains enabled. No edits to the old RandomWalkOperator were needed.
+When fraction acceptance is very high, unconstrained reflected-window
+adaptation can grow the window beyond useful floating-point precision.
+The example disables that adaptation and uses the uniform move for larger
+jumps. Joint tree-scale tuning is enabled.
 
 Prior semantics
 ---------------
@@ -94,18 +91,18 @@ dependent: adding priors to all three is a modelling decision, not an operator
 requirement. Add the coordinate Jacobian only once regardless of how many
 such prior factors or sequence partitions are present.
 
-For intentionally retaining a prior on B, priorCoordinate="branch" uses the
+For a prior on B, priorCoordinate="branch" uses the
 same Jacobian. For a prior specified directly on q, priorCoordinate="fraction"
 omits it. These alternatives intentionally define different prior measures.
 Do not switch the attribute merely to alter mixing or count the Jacobian per
 tree likelihood. MCMC initialization/evaluation rejects configurations using
-the new tree-likelihood mode without the timing likelihood in the posterior.
+neoplasm frequencies without the timing likelihood in the posterior.
 
-XML migration / example
------------------------
+XML configuration and example
+-----------------------------
 examples/release/flipflop/sim1Neoplasm.xml uses the full sim1Absolute data,
-10,000 steps, and logs q, C, B, A and R. The original example is unchanged.
-The XML generator is not modified by this task. Main new blocks:
+10,000 steps, and logs q, C, B, A and R. The XML generator does not generate
+neoplasm timing configurations. The main timing blocks are:
 
   <neoplasmTiming id="neoplasm.timing" priorCoordinate="height">
       <treeModel idref="treeModel"/>
@@ -120,14 +117,17 @@ The same accessor accepts quantity="branch" and quantity="duration" for
 logging or prior attachment. Its output is not an independent parameter and
 must never be the target of a scale or random-walk operator.
 
-In flipflopNeoplasmCenancestorFrequency, replace the explicit height inputs
-with <neoplasmTiming idref="neoplasm.timing"/>. Supply the usual alignment,
+In flipflopNeoplasmCenancestorFrequency, include
+<neoplasmTiming idref="neoplasm.timing"/>. Supply the usual alignment,
 origin frequencies (e.g. 0.5 0 0.5) or methylatedProportion, and rate references.
 The tree likelihood automatically gets timing from this frequency model:
 omit heightRules, cenancestorHeight and cenancestorBranch there. Mixed modes
-and a different timing/tree object are rejected. As of 2026-12-01, neoplasmTiming
-is mandatory for neoplasm frequencies in both Java and XML. Existing height/branch
-XML remains supported only for regular PHYFUM frequency models.
+and a different timing/tree object are rejected. neoplasmTiming is mandatory
+for neoplasm frequencies in both Java and XML. Direct originHeight,
+cenancestorHeight and elapsedTime inputs inside the frequency element are
+rejected even without strict XML checking. Put an explicit originHeight inside
+neoplasmTiming, or supply the alignment there to infer it from sample ages.
+Height/branch XML is supported for regular PHYFUM frequency models.
 
 In the prior include <neoplasmTiming idref="neoplasm.timing"/> exactly once,
 and put the chosen LCA prior on <neoplasmTimingParameter idref="luca_height"/>.
@@ -153,29 +153,26 @@ the log outputs before rerunning, because log overwriting is disabled.
 
 Safety and implementation scope
 -------------------------------
-New classes: NeoplasmTimingModel, NeoplasmTreeScaleOperator, and their timing,
-derived-parameter and operator parsers. Existing neoplasm model/parser bind to
-the shared timing object. CenancestorTreeLikelihood skips writes to derived
-heights, invalidates founder/stem calculations on timing changes, and rejects
-invalid geometry before exponentiation. Legacy neoplasm timing modes have been
-removed; regular PHYFUM retains height/branch modes and negative-stem rejection.
-Tree bounds and fixed dated tips are respected. No clipping
-of invalid proposals or new fixed epsilon on branch lengths is introduced.
-
-No core TreeModel, BEAST tree operator, general matrix code, or flipflop
-reference repository was modified. Only the new example's inherited generic
-idref tag aliases were corrected to also support -strict parsing.
-The editor swap file for the earlier
-planning report was left untouched.
+NeoplasmTimingModel, NeoplasmTreeScaleOperator and their XML parsers provide
+the timing state, derived parameters and joint scaling move. The neoplasm
+frequency model and parser require shared timing. CenancestorTreeLikelihood
+skips writes to derived heights, invalidates founder/stem calculations on
+timing changes, and rejects invalid geometry before exponentiation.
+Regular PHYFUM supports heightRules/branchRules with negative-stem rejection.
+Tree bounds and fixed dated tips are respected. Invalid proposals are rejected
+without clipping or imposing a fixed epsilon on branch lengths.
 
 Validation
 ----------
-All 44 FlipFlop tests passed across ten suites using JDK 18. A fresh temporary
-build is under /private/tmp/phyfum-sampling.Wgv1uD/build. Coverage includes:
-derived geometry/endpoints, fixed origin, read-only outputs, rejected support,
-scale inverse/Hastings calculations, dated tips, actual root-changing subtree
-slides, all three likelihood timing modes, cache versus full recalculation,
-store/restore, XML parsing/inferred origin, and a missing-Jacobian wiring guard.
+With JDK 18, ant compile-all junit_flipflop passes all 48 tests across eleven
+suites with zero failures or errors. Coverage includes mandatory timing,
+rejection of direct timing inputs with strict checking enabled and disabled,
+age inference and explicit overrides, live proportions/rates, derived
+geometry/endpoints, fixed origin, read-only outputs, rejected support, scale
+inverse/Hastings calculations, dated tips, root-changing subtree slides,
+likelihood cache versus full recalculation, and store/restore. Integration
+tests cover neoplasm timing and both regular height/branch modes, including
+the guard requiring timing in the posterior.
 
 Two seeded prior-only tests run 120,000 proposals each (20,000 burn-in), mixing
 local fraction, root and joint-scale moves. They recover the analytic means
@@ -183,56 +180,9 @@ for uniform density in (R,C), and the distinct means for uniform density in
 (R,q). Thus the checks exercise the full acceptance ratio, not only valid
 branch lengths or a good acceptance rate.
 
-Two final example runs of 10,000 steps completed, seeds 9234 and 19013:
-  /private/tmp/phyfum-sampling-final.YI0n1z/
-  /private/tmp/phyfum-sampling-seed2.lEDIbi/
-Joint-scale acceptance was 0.2222 and 0.2312 respectively. Each log contains
-101 samples; all sampled heights obeyed 0<=R<=C<=45, both branches were
-nonnegative, and timing identities agreed within 7.2e-15. The fixed-window
-fraction move no longer develops extreme tuning values. Existing warnings
-about unused branchRates/flipflopSubstitutionModel likelihood components are
-inherited from the base example, not new timing failures.
-
-After correcting those inherited idref aliases, a 100-step copy of the final
-example also completed with -strict -beagle_off -seed 715 in
-/private/tmp/phyfum-sampling-strict.rtq3S0/.
-
-These short runs are smoke tests, not convergence or ESS comparisons. Their
-different final posterior levels and very high fraction acceptance underline
-the need for longer chains, multiple seeds, and biological-prior sensitivity
-analysis before inference. The data may weakly identify allocation even when
-the operators explore it readily. The earlier design report remains useful
-background, but this entry describes the implemented API and current defaults.
-
-Mandatory timing simplification — 2026-12-01
--------------------------------------------
-Branch: neoplasm-timing-only_AI
-
-The neoplasm frequency constructor and methylated-proportion factory now take
-a required NeoplasmTimingModel. Removed the standalone duration field,
-post-construction binding setter, and redundant legacy-duration likelihood guard.
-Founder duration is read directly from shared timing. Model-change events
-propagate to frequency listeners, including tree and fraction proposals.
-
-The frequency XML parser requires neoplasmTiming and rejects direct originHeight,
-cenancestorHeight and elapsedTime inputs. Sample-age inference now belongs to
-NeoplasmTimingParser; its validation and explicit-origin override are preserved.
-The shared likelihood retains heightRules/branchRules for regular PHYFUM,
-while neoplasm always uses the timing model's tree and derived heights.
-The existing sim1Neoplasm.xml already follows this contract and needs no edits.
-
-The coordinate Jacobian, prior choices, operators, rates and methylated-proportion
-semantics are unchanged. Older neoplasm XML using independent heights must move
-originHeight into neoplasmTiming, supply lcaFraction, and remove the likelihood's
-legacy height/branch inputs. Include timing once in the prior as before.
-
-Validation with JDK 18: ant compile-all junit_flipflop passed all 48 tests
-across eleven suites, with zero failures or errors. Tests cover mandatory
-timing and rejection of old inputs with strict checking enabled and disabled,
-age inference and explicit overrides, live proportions/rates, and likelihood
-updates, invalid proposals and restoration in neoplasm timing and both regular
-height/branch modes. Existing timing/prior/operator tests also pass.
-
-A temporary 100-step copy of sim1Neoplasm.xml completed with
--strict -beagle_off -seed 715 in /private/tmp/phyfum-timing-only.ReM5kM/.
-This verifies execution only, not convergence. git diff --check passed.
+A 100-step copy of sim1Neoplasm.xml completes with -strict -beagle_off -seed 715.
+Its output is in /private/tmp/phyfum-timing-only.ReM5kM/. This verifies parser
+wiring and MCMC execution; it does not establish convergence or mixing quality.
+Use longer chains, multiple seeds, and biological-prior sensitivity analysis
+to assess inference. Allocation can be weakly identified even when operators
+explore it readily.
