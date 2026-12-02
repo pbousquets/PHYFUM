@@ -73,6 +73,19 @@ To use independent rates, add these children inside the existing flipflopModel:
 Add operators, priors, and log entries for these parameter IDs as appropriate
 when estimating them. Supplying a parameter alone does not schedule proposals.
 
+## Simulating with four rates
+
+The Python simulator accepts `--nu` and `--zeta` independently. A hemimethylated cell gains its second methylated allele at rate `nu` and loses its methylated allele at rate `zeta`. Fully unmethylated and fully methylated cells enter the hemimethylated state at rates `2*mu` and `2*gamma`, respectively. The same four rates apply from origin to LCA, from LCA to MRCA, and along every crown branch.
+
+```bash
+python simulate/flipflopphylogenysimulate.py \
+  --tree_file simulate/test/example.tree --origin_to_lca 3 \
+  --mu 0.03 --gamma 0.07 --nu 0.04 --zeta 0.08 \
+  --seed 42 --output four-rate-example
+```
+
+Omitting `nu` assigns the run’s `mu`. Omitting `zeta` assigns its `gamma`. These defaults use the values realized after `--rmu` and `--metbias`. A zero rate disables that methylation gain or loss in hemimethylated cells. The parameter JSON records all four rates. When either rate differs from its default, the automatically generated output name includes both values.
+
 ## Generating four-rate XML
 
 From PHYFUM:

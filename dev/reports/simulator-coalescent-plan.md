@@ -19,7 +19,7 @@ python simulate/flipflopphylogenysimulate.py \
   --seed 42 --output founder-example
 ```
 
-Each site begins fully unmethylated or fully methylated with equal probability. During the founder phase, each of its two alleles gains methylation at rate `mu` and loses it at rate `gamma` per year. The simulator evolves the three-state founder distribution for `A` years and samples one state per site. At the LCA all `S` cells inherit that state. A hemimethylated founder therefore produces `S` hemimethylated cells. Cell replacement and crypt fission begin with the crypt phase. The sampled crypts first diverge at the MRCA. This matches the tied-rate founder model in PHYFUM. [Neoplasm model and rate conventions](neoplasm-implementation.md#founder-evolution-and-clonal-expansion)
+Each site begins fully unmethylated or fully methylated with equal probability. During the founder phase, these states become hemimethylated at rates `2*mu` and `2*gamma`, respectively. A hemimethylated cell gains methylation at rate `nu` or loses it at rate `zeta`, with defaults of `mu` and `gamma`. The same switching rates apply after the LCA. The simulator evolves the three-state founder distribution for `A` years and samples one state per site. At the LCA all `S` cells inherit that state. A hemimethylated founder therefore produces `S` hemimethylated cells. Cell replacement and crypt fission begin with the crypt phase. The sampled crypts first diverge at the MRCA. This matches the founder model in PHYFUM. [Neoplasm model and rate conventions](neoplasm-implementation.md#founder-evolution-and-clonal-expansion)
 
 For generated trees, `--origin_to_mrca_bounds min,max` sets bounds on the full origin-to-MRCA stem in years. Python callers use `origin_to_mrca_bounds`.
 

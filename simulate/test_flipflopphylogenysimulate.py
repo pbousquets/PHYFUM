@@ -75,6 +75,63 @@ class ReproducibilityTests(unittest.TestCase):
         np.testing.assert_array_equal(first["fission"].random(20), second["fission"].random(20))
 
 
+class FourRateTests(unittest.TestCase):
+    def test_generators_match_phyfum_transition_rates(self):
+        mu, gamma, nu, zeta = 0.1, 0.2, 0.4, 0.8
+        founder = simulator.generate_rate_matrix(1, 3, mu, gamma, nu=nu, zeta=zeta)
+        np.testing.assert_allclose(founder, [[-.2, .8, 0], [.2, -1.2, .4], [0, .4, -.4]])
+
+        # With one U, one H and one M, each directed replacement contributes 3/2.
+        states = simulator.generate_state_var(3)
+        crypt = simulator.generate_rate_matrix(3, 3, mu, gamma, nu=nu, zeta=zeta)
+        expected = np.zeros(len(states))
+        for state, rate in {(2, 1): 1.7, (1, 2): 1.5, (0, 2): 1.9,
+                            (0, 1): 2.3, (1, 0): 1.5, (2, 0): 1.9}.items():
+            expected[states.index(state)] = rate
+        expected[states.index((1, 1))] = -expected.sum()
+        np.testing.assert_allclose(crypt[:, states.index((1, 1))], expected)
+        np.testing.assert_allclose(crypt.sum(axis=0), 0, atol=1e-14)
+
+    def test_independent_defaults_and_zero_overrides(self):
+        for cells in (1, 4):
+            for overrides, expected in [({}, (.1, .2)), ({"nu": 0}, (0, .2)),
+                                        ({"zeta": 0}, (.1, 0))]:
+                with self.subTest(cells=cells, overrides=overrides):
+                    matrix = simulator.generate_rate_matrix(cells, 0, .1, .2, **overrides)
+                    states = simulator.generate_state_var(cells)
+                    hemi = states.index((cells, 0))
+                    self.assertEqual(matrix[states.index((cells - 1, 1)), hemi], cells * expected[0])
+                    self.assertEqual(matrix[states.index((cells - 1, 0)), hemi], cells * expected[1])
+
+    def test_cli_applies_rates_from_origin_through_tips(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "input.tree"
+            source.write_text("(A:1,B:2):40;")
+            with patch.object(simulator, "simulate_beta", wraps=simulator.simulate_beta) as simulate:
+                with self.assertWarnsRegex(UserWarning, "single-cell"):
+                    result = CliRunner().invoke(simulator.main, [
+                        "--tree_file", str(source), "--origin_to_lca", "39", "--nCells", "3",
+                        "--nSites", "48", "--mu", "1", "--gamma", "2", "--nu", "0", "--zeta", "0",
+                        "--fissionmodel", "bud", "--fission_rate", "2", "--seed", "42",
+                        "--directory", directory, "--output", "trapped", "--no_tree",
+                    ])
+            self.assertEqual(result.exit_code, 0, result.output or repr(result.exception))
+            metadata = json.loads((Path(directory) / "trapped/trappedParameters.json").read_text())
+            self.assertEqual((metadata["nu"], metadata["zeta"]), (0, 0))
+            # Both extremes reach H during the long founder phase. H is absorbing
+            # in both phases, including after expansion and crypt divisions.
+            for clade in simulate.call_args.args[0].find_clades():
+                np.testing.assert_array_equal(clade.fcpgs[3], np.ones(48))
+
+    def test_invalid_rates_fail_before_tree_generation(self):
+        for flag in ("--nu", "--zeta"):
+            for value in ("-1", "nan", "inf"):
+                with self.subTest(flag=flag, value=value):
+                    result = CliRunner().invoke(simulator.main, ["--random_tree", flag, value])
+                    self.assertNotEqual(result.exit_code, 0)
+                    self.assertIn(f"{flag[2:]} must be finite and nonnegative", result.output)
+
+
 class FounderBranchTests(unittest.TestCase):
     def test_full_founder_stem_matches_independent_alleles(self):
         cells, sites, years = 4, 16000, 2
@@ -230,6 +287,8 @@ class CommandLineTests(unittest.TestCase):
             self.assertEqual(metadata["seed"], 0)
             self.assertTrue(0.1 <= metadata["lam"] <= 0.3)
             self.assertEqual(metadata["gamma"], round(metadata["mu"] * metadata["metbias"], 5))
+            self.assertEqual(metadata["nu"], metadata["mu"])
+            self.assertEqual(metadata["zeta"], metadata["gamma"])
 
     def test_invalid_time_fails_before_output_creation(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -115,7 +115,18 @@ def generate_state_var(S):
     return [(k, m) for m in range(S + 1) for k in range(S + 1) if k + m <= S]
 
 
-def generate_rate_matrix(S, lam, mu, gamma, stateVar=None):
+def resolve_hemi_rates(mu, gamma, nu, zeta):
+    """Use the XML generator's defaults for transitions out of a hemimethylated cell."""
+    nu = mu if nu is None else nu
+    zeta = gamma if zeta is None else zeta
+    for name, rate in (("mu", mu), ("gamma", gamma), ("nu", nu), ("zeta", zeta)):
+        if not np.isfinite(rate) or rate < 0:
+            raise ValueError(f"{name} must be finite and nonnegative")
+    return nu, zeta
+
+
+def generate_rate_matrix(S, lam, mu, gamma, stateVar=None, *, nu=None, zeta=None):
+    nu, zeta = resolve_hemi_rates(mu, gamma, nu, zeta)
     if stateVar is None:
         stateVar = generate_state_var(S)
 
@@ -123,9 +134,9 @@ def generate_rate_matrix(S, lam, mu, gamma, stateVar=None):
         # Columns are source states U, H, M. A single diploid cell can switch
         # either allele but has no other niche cell to replace.
         single_cell = np.array([
-            [-2 * mu, gamma, 0],
-            [2 * mu, -(mu + gamma), 2 * gamma],
-            [0, mu, -2 * gamma],
+            [-2 * mu, zeta, 0],
+            [2 * mu, -(nu + zeta), 2 * gamma],
+            [0, nu, -2 * gamma],
         ], dtype=float)
         # k + 2*m counts methylated alleles, indexing U, H and M as 0, 1 and 2.
         order = [k + 2 * m for k, m in stateVar]
@@ -140,15 +151,15 @@ def generate_rate_matrix(S, lam, mu, gamma, stateVar=None):
             elif k == k_down and m == m_down - 1:
                 RateMatrix[down, across] = m * (S - m - k) * lam / (S - 1)
             elif k == k_down + 1 and m == m_down - 1:
-                RateMatrix[down, across] = k * (m * lam / (S - 1) + mu)
+                RateMatrix[down, across] = k * (m * lam / (S - 1) + nu)
             elif k == k_down + 1 and m == m_down:
-                RateMatrix[down, across] = k * ((S - m - k) * lam / (S - 1) + gamma)
+                RateMatrix[down, across] = k * ((S - m - k) * lam / (S - 1) + zeta)
             elif k == k_down and m == m_down + 1:
                 RateMatrix[down, across] = m * (S - m - k) * lam / (S - 1)
             elif k == k_down - 1 and m == m_down + 1:
                 RateMatrix[down, across] = m * (k * lam / (S - 1) + 2 * gamma)
-            elif k == k_down and m == m_down:
-                RateMatrix[down, across] = -(2 * ((k + m) * (S - m - k) + k * m) * lam / (S - 1) + (k + 2 * m) * gamma + (2 * S - (k + 2 * m)) * mu)
+    # Each source column loses probability at the sum of its outgoing rates.
+    np.fill_diagonal(RateMatrix, -RateMatrix.sum(axis=0))
 
     return RateMatrix
 
@@ -422,6 +433,8 @@ def simulate_beta(
     observation_rng=None,
     *,
     origin_to_lca=0.0,
+    nu=None,
+    zeta=None,
 ):
     """
     Simulate fCpG beta values on a tree.
@@ -432,7 +445,11 @@ def simulate_beta(
     S : int
         Stem cell population size per crypt.
     lam, mu, gamma : float
-        Epigenetic switching parameters (as before).
+        Cell replacement rate and per-allele switching rates in fully
+        unmethylated and fully methylated cells, respectively.
+    nu, zeta : float, optional
+        Methylation and demethylation rates in hemimethylated cells throughout
+        the tree. Their respective defaults are mu and gamma.
     delta, eta, kappa : float
         Observation/noise parameters (as before).
     N : int
@@ -457,7 +474,7 @@ def simulate_beta(
         observation_rng = np.random.default_rng()
 
     stateVar = generate_state_var(S)
-    RateMatrix = generate_rate_matrix(S, lam, mu, gamma, stateVar)
+    RateMatrix = generate_rate_matrix(S, lam, mu, gamma, stateVar, nu=nu, zeta=zeta)
 
     lca_to_mrca = tree.root.branch_length - origin_to_lca
     founder_probabilities = np.array([0.5, 0.0, 0.5])  # U, H, M at the origin
@@ -468,7 +485,7 @@ def simulate_beta(
             f"The remaining {lca_to_mrca:g} years use the crypt model.",
             stacklevel=2,
         )
-        founder_matrix = generate_rate_matrix(1, 0.0, mu, gamma)
+        founder_matrix = generate_rate_matrix(1, 0.0, mu, gamma, nu=nu, zeta=zeta)
         founder_probabilities = linalg.expm(founder_matrix * origin_to_lca) @ founder_probabilities
 
     # Error-free expansion maps a single founder to (0,0), (S,0) or (0,S).
@@ -577,6 +594,8 @@ def simulate_fcpgs(
     no_tree,
     *,
     random_parameters=None,
+    nu=None,
+    zeta=None,
     origin_to_lca=0.0,
     generation_time=0.3,
     origin_to_mrca_bounds=None,
@@ -600,7 +619,9 @@ def simulate_fcpgs(
         metbias = round(float(streams["parameters"].uniform(*random_parameters["metbias"])), 5)
         gamma = round(mu * metbias, 5)
         arguments["metbias"] = metbias
-    arguments.update(parameters, gamma=gamma)
+    # Resolve defaults after drawing mu and applying the methylation bias to gamma.
+    nu, zeta = resolve_hemi_rates(mu, gamma, nu, zeta)
+    arguments.update(parameters, gamma=gamma, nu=nu, zeta=zeta)
 
     if fissionmodel not in ("simple", "double", "hyper", "bud"):
         raise ValueError("fissionmodel must be: 'simple', 'double', 'hyper' or 'bud'")
@@ -627,7 +648,10 @@ def simulate_fcpgs(
 
     validate_tree(tree, origin_to_lca)
     arguments["lca_to_mrca_years"] = tree.root.branch_length - origin_to_lca
-    output = output if output else f"{S}_{lam}_{mu}_{gamma}_{kappa}_{samples}"
+    if not output:
+        output = f"{S}_{lam}_{mu}_{gamma}_{kappa}_{samples}"
+        if nu != mu or zeta != gamma:
+            output += f"_nu{nu}_zeta{zeta}"
     arguments["output"] = output
     directory = f"{directory}/{output}"
     os.makedirs(directory, exist_ok=True)
@@ -669,6 +693,8 @@ def simulate_fcpgs(
         fission_rng=streams["fission"],
         observation_rng=streams["observation"],
         origin_to_lca=origin_to_lca,
+        nu=nu,
+        zeta=zeta,
     )
 
     # Save imported trees too, with their labels and explicit stem intact.
@@ -707,6 +733,8 @@ def simulate_fcpgs(
 @click.option("--lam", default=1.3, help="Fixed lambda parameter value", type=float, cls=CustomOption, help_group="Model parameters")
 @click.option("--mu", default=0.03, help="Fixed mu parameter value", type=float, cls=CustomOption, help_group="Model parameters")
 @click.option("--gamma", default=0.03, help="Fixed gamma parameter value", type=float, cls=CustomOption, help_group="Model parameters")
+@click.option("--nu", type=float, help="Hemimethylated to fully methylated rate per year throughout the tree (defaults to mu).", cls=CustomOption, help_group="Model parameters")
+@click.option("--zeta", type=float, help="Hemimethylated to unmethylated rate per year throughout the tree (defaults to gamma).", cls=CustomOption, help_group="Model parameters")
 @click.option("--delta", default=0.05, help="Fixed delta parameter value", type=float, cls=CustomOption, help_group="Model parameters")
 @click.option("--eta", default=0.93, help="Fixed eta parameter value", type=float, cls=CustomOption, help_group="Model parameters")
 @click.option("--kappa", default=100, help="Fixed kappa parameter value", type=float, cls=CustomOption, help_group="Model parameters")
@@ -734,7 +762,7 @@ def simulate_fcpgs(
 @click.option("--fissionmodel", default="simple", help="Fission model used when a branch divides (simple, double, hyper, bud)", type=str, cls=CustomOption, help_group="Other")
 @click.option("--output", required=False, help="Prefix that output files will carry", type=str, cls=CustomOption, help_group="Other")
 @click.option("--no_tree", default=False, help="Whether to avoid plotting the phylogenetic tree", is_flag=True, cls=CustomOption, help_group="Other")
-def main(N, S, lam, mu, gamma, delta, eta, kappa, rlam, rmu, metbias, rdelta, reta, rkappa, random_tree, tree_file, seed, samples, eff_pop_size, time, root_limits, directory, fissionmodel, fission_rate, output, no_tree, generation_time, origin_to_mrca_bounds, max_tree_attempts, r_library, rscript, origin_to_lca):
+def main(N, S, lam, mu, gamma, delta, eta, kappa, rlam, rmu, metbias, rdelta, reta, rkappa, random_tree, tree_file, seed, samples, eff_pop_size, time, root_limits, directory, fissionmodel, fission_rate, output, no_tree, generation_time, origin_to_mrca_bounds, max_tree_attempts, r_library, rscript, origin_to_lca, nu, zeta):
     random_parameters = dict(lam=rlam, mu=rmu, metbias=metbias, delta=rdelta, eta=reta, kappa=rkappa)
     try:
         simulate_fcpgs(N, S, lam, mu, gamma, delta, eta, kappa, random_tree,
@@ -742,7 +770,8 @@ def main(N, S, lam, mu, gamma, delta, eta, kappa, rlam, rmu, metbias, rdelta, re
                        directory, fissionmodel, fission_rate, output, no_tree,
                        random_parameters=random_parameters, generation_time=generation_time,
                        origin_to_mrca_bounds=origin_to_mrca_bounds, max_tree_attempts=max_tree_attempts,
-                       r_library=r_library, rscript=rscript, origin_to_lca=origin_to_lca)
+                       r_library=r_library, rscript=rscript, origin_to_lca=origin_to_lca,
+                       nu=nu, zeta=zeta)
     except ValueError as error:
         raise click.ClickException(str(error)) from error
 
