@@ -128,12 +128,12 @@ class FounderBranchTests(unittest.TestCase):
 
 
 class TreeValidationTests(unittest.TestCase):
-    def test_invalid_times_and_stem_bounds(self):
+    def test_invalid_times_and_origin_to_mrca_bounds(self):
         for age in (0, -1, np.nan, np.inf):
             with self.subTest(age=age), self.assertRaisesRegex(ValueError, "time"):
                 simulator.bounded_coalescent.validate_constraints(4, 10000, .3, age, "0,1")
         for bounds in ("-1,1", "2,1", "0,6", "5,5", "nan,1", "0,inf", "1", "1,2,3", "0,0"):
-            with self.subTest(bounds=bounds), self.assertRaisesRegex(ValueError, "stem"):
+            with self.subTest(bounds=bounds), self.assertRaisesRegex(ValueError, "origin_to_mrca_bounds"):
                 simulator.bounded_coalescent.validate_constraints(4, 10000, .3, 5, bounds)
         contract = simulator.bounded_coalescent.validate_constraints(4, 10000, .3, 5, "0,5")
         self.assertEqual(contract["crown_bounds_years"], [0, 5])
@@ -212,7 +212,7 @@ class CommandLineTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             options = [
                 "--random_tree", "--samples", "4", "--nSites", "12", "--nCells", "3",
-                "--time", "2", "--stem_bounds", "0,1", "--fissionmodel", "hyper",
+                "--time", "2", "--origin_to_mrca_bounds", "0,1", "--fissionmodel", "hyper",
                 "--fission_rate", "4", "--rlam", "0.1,0.3", "--rmu", "0.03,0.06",
                 "--metbias", "0.8,1.2", "--rdelta", "0.04,0.06", "--reta", "0.9,0.95",
                 "--rkappa", "50,100", "--directory", directory, "--output", "repeat", "--no_tree",
@@ -234,11 +234,11 @@ class CommandLineTests(unittest.TestCase):
     def test_invalid_time_fails_before_output_creation(self):
         with tempfile.TemporaryDirectory() as directory:
             result = CliRunner().invoke(simulator.main, [
-                "--random_tree", "--time", "5", "--stem_bounds", "4,6",
+                "--random_tree", "--time", "5", "--origin_to_mrca_bounds", "4,6",
                 "--directory", directory, "--output", "bad",
             ])
             self.assertNotEqual(result.exit_code, 0)
-            self.assertIn("stem_bounds", result.output)
+            self.assertIn("origin_to_mrca_bounds", result.output)
             self.assertFalse((Path(directory) / "bad").exists())
 
     def test_invalid_random_ranges(self):
@@ -270,7 +270,7 @@ class BatchEntryPointTests(unittest.TestCase):
                     # Retain the caller's generated/imported tree path selection.
                     settings = dict(bound.arguments)
                     settings.update(N=12, S=3, samples=4, seed=42, time=2,
-                                    root_limits=None, stem_bounds="0,1", directory=directory,
+                                    root_limits=None, origin_to_mrca_bounds="0,1", directory=directory,
                                     tree_file=str(input_tree), no_tree=True, output="batch")
                     original(**settings)
                     calls.append(settings)

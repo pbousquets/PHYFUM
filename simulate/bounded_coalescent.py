@@ -20,7 +20,7 @@ ASSETS = Path(__file__).resolve().parent / "bounded_coalescent"
 DEFAULT_R_LIBRARY = Path(sys.prefix) / "lib" / "phyfum-r-library"
 
 
-def validate_constraints(samples, effective_size, generation_time, total_age, stem_bounds=None,
+def validate_constraints(samples, effective_size, generation_time, total_age, origin_to_mrca_bounds=None,
                          *, origin_to_lca=0.0):
     """Translate fixed origin age and optional stem bounds into a crown interval."""
     if isinstance(samples, bool) or not isinstance(samples, (int, np.integer)) or samples < 2:
@@ -31,20 +31,20 @@ def validate_constraints(samples, effective_size, generation_time, total_age, st
     scale = effective_size * generation_time
     if not np.isfinite(scale) or scale <= 0:
         raise ValueError("The pairwise time scale eff_pop_size * generation_time must be finite and positive")
-    if stem_bounds is None:
+    if origin_to_mrca_bounds is None:
         lower, upper = 0.0, float(total_age)
     else:
         try:
-            values = stem_bounds.split(",") if isinstance(stem_bounds, str) else stem_bounds
+            values = origin_to_mrca_bounds.split(",") if isinstance(origin_to_mrca_bounds, str) else origin_to_mrca_bounds
             lower, upper = map(float, values)
         except (TypeError, ValueError) as error:
-            raise ValueError("stem_bounds must contain two numbers: 'min,max'") from error
+            raise ValueError("origin_to_mrca_bounds must contain two numbers: 'min,max'") from error
         if not np.all(np.isfinite([lower, upper])):
-            raise ValueError("stem_bounds must be finite")
+            raise ValueError("origin_to_mrca_bounds must be finite")
         if lower == upper:
-            raise ValueError("Exact stem lengths (equal stem_bounds) are unsupported; provide a nonzero interval")
+            raise ValueError("Exact stem lengths (equal origin_to_mrca_bounds) are unsupported; provide a nonzero interval")
         if not 0 <= lower < upper <= total_age:
-            raise ValueError("stem_bounds must satisfy 0 <= min < max <= time")
+            raise ValueError("origin_to_mrca_bounds must satisfy 0 <= min < max <= time")
     if not 0 <= origin_to_lca < upper:
         raise ValueError("origin_to_lca must be finite, nonnegative and below the maximum stem "
                          "duration to leave a positive crown sampling interval")
@@ -54,7 +54,7 @@ def validate_constraints(samples, effective_size, generation_time, total_age, st
         "samples": int(samples), "effective_population_size": float(effective_size),
         "generation_duration_years": float(generation_time), "pairwise_time_scale_years": float(scale),
         "population_convention": "haploid", "time_units": "years",
-        "requested_total_age_years": float(total_age), "stem_bounds_years": [lower, upper],
+        "requested_total_age_years": float(total_age), "origin_to_mrca_bounds_years": [lower, upper],
         "crown_bounds_years": [float(total_age - upper), float(total_age - lower)],
     }
 
@@ -81,10 +81,10 @@ def run_backend(request, r_library=None, rscript="Rscript", timeout=120):
         raise ValueError("BoundedCoalescent returned invalid JSON") from error
 
 
-def sample_tree(samples, effective_size, generation_time, total_age, stem_bounds, seed,
+def sample_tree(samples, effective_size, generation_time, total_age, origin_to_mrca_bounds, seed,
                 max_attempts=10000, r_library=None, rscript="Rscript", *, origin_to_lca=0.0):
     """Return a Newick tree and diagnostics without rescaling its crown branches."""
-    contract = validate_constraints(samples, effective_size, generation_time, total_age, stem_bounds,
+    contract = validate_constraints(samples, effective_size, generation_time, total_age, origin_to_mrca_bounds,
                                     origin_to_lca=origin_to_lca)
     if isinstance(max_attempts, bool) or not isinstance(max_attempts, (int, np.integer)) or max_attempts <= 0:
         raise ValueError("max_tree_attempts must be a positive integer")

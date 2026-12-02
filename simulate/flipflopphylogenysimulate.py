@@ -93,11 +93,11 @@ def validate_tree(tree, origin_to_lca=0.0):
 
 
 def generate_random_tree(samples, eff_pop_size, time, seed, *, generation_time=0.3,
-                         stem_bounds=None, max_attempts=10000, r_library=None, rscript="Rscript",
+                         origin_to_mrca_bounds=None, max_attempts=10000, r_library=None, rscript="Rscript",
                          origin_to_lca=0.0):
     """Sample a bounded crown and residual stem at a fixed origin age in years."""
     newick, metadata = bounded_coalescent.sample_tree(
-        samples, eff_pop_size, generation_time, time, stem_bounds, seed,
+        samples, eff_pop_size, generation_time, time, origin_to_mrca_bounds, seed,
         max_attempts, r_library, rscript, origin_to_lca=origin_to_lca,
     )
     tree = read_newick_tree(StringIO(newick))
@@ -579,7 +579,7 @@ def simulate_fcpgs(
     random_parameters=None,
     origin_to_lca=0.0,
     generation_time=0.3,
-    stem_bounds=None,
+    origin_to_mrca_bounds=None,
     max_tree_attempts=10000,
     r_library=None,
     rscript="Rscript",
@@ -609,12 +609,12 @@ def simulate_fcpgs(
 
     if random_tree:
         if root_limits is not None:
-            raise ValueError("root_limits used a uniform stem draw and has been retired. Use --stem_bounds min,max (or stem_bounds in Python) for allowed stem durations; the stem is no longer uniform")
+            raise ValueError("root_limits used a uniform stem draw and has been retired. Use --origin_to_mrca_bounds min,max (or origin_to_mrca_bounds in Python) for allowed stem durations; the stem is no longer uniform")
         tree_seed = int(streams["tree"].integers(1, 2**31))
         arguments["tree_seed"] = tree_seed
         tree, coalescent_metadata = generate_random_tree(
             samples, eff_pop_size, time, tree_seed, generation_time=generation_time,
-            stem_bounds=stem_bounds, max_attempts=max_tree_attempts,
+            origin_to_mrca_bounds=origin_to_mrca_bounds, max_attempts=max_tree_attempts,
             r_library=r_library, rscript=rscript, origin_to_lca=origin_to_lca,
         )
         arguments["coalescent"] = coalescent_metadata
@@ -724,8 +724,8 @@ def simulate_fcpgs(
 @click.option("--generation_time", default=0.3, help="Fixed years per effective crypt generation; pairwise time scale = Ne * generation_time", type=float, cls=CustomOption, help_group="Phylogenetic tree")
 @click.option("--time", default=30, help="Total origin-to-tip age H in years, including the stem", type=float, cls=CustomOption, help_group="Phylogenetic tree")
 @click.option("--origin_to_lca", default=0.0, help="Years of single-cell evolution at the start of the root branch, before crypt expansion and fission.", type=float, cls=CustomOption, help_group="Phylogenetic tree")
-@click.option("--stem_bounds", default=None, help="Optional allowed stem durations min,max in years; 0 <= min < max <= time. Stem = H - sampled crown height, not a uniform draw.", type=str, cls=CustomOption, help_group="Phylogenetic tree")
-@click.option("--root_limits", default=None, help="Retired uniform-stem option; use --stem_bounds with the new bounds interpretation", type=str, cls=CustomOption, help_group="Phylogenetic tree")
+@click.option("--origin_to_mrca_bounds", default=None, help="Minimum and maximum years from the origin to the sampled crypts' MRCA, including the origin-to-LCA phase. Enter min,max with 0 <= min < max <= time.", type=str, cls=CustomOption, help_group="Phylogenetic tree")
+@click.option("--root_limits", default=None, help="Retired uniform-stem option; use --origin_to_mrca_bounds with the new bounds interpretation", type=str, cls=CustomOption, help_group="Phylogenetic tree")
 @click.option("--max_tree_attempts", default=10000, help="Maximum direct upper-bounded draws for stem interval filtering", type=click.IntRange(min=1), cls=CustomOption, help_group="Phylogenetic tree")
 @click.option("--r_library", default=None, help="Library containing the pinned, patched BoundedCoalescent package", type=click.Path(exists=True), cls=CustomOption, help_group="Phylogenetic tree")
 @click.option("--rscript", default="Rscript", help="Rscript executable for the bounded coalescent backend", type=str, cls=CustomOption, help_group="Phylogenetic tree")
@@ -734,14 +734,14 @@ def simulate_fcpgs(
 @click.option("--fissionmodel", default="simple", help="Fission model used when a branch divides (simple, double, hyper, bud)", type=str, cls=CustomOption, help_group="Other")
 @click.option("--output", required=False, help="Prefix that output files will carry", type=str, cls=CustomOption, help_group="Other")
 @click.option("--no_tree", default=False, help="Whether to avoid plotting the phylogenetic tree", is_flag=True, cls=CustomOption, help_group="Other")
-def main(N, S, lam, mu, gamma, delta, eta, kappa, rlam, rmu, metbias, rdelta, reta, rkappa, random_tree, tree_file, seed, samples, eff_pop_size, time, root_limits, directory, fissionmodel, fission_rate, output, no_tree, generation_time, stem_bounds, max_tree_attempts, r_library, rscript, origin_to_lca):
+def main(N, S, lam, mu, gamma, delta, eta, kappa, rlam, rmu, metbias, rdelta, reta, rkappa, random_tree, tree_file, seed, samples, eff_pop_size, time, root_limits, directory, fissionmodel, fission_rate, output, no_tree, generation_time, origin_to_mrca_bounds, max_tree_attempts, r_library, rscript, origin_to_lca):
     random_parameters = dict(lam=rlam, mu=rmu, metbias=metbias, delta=rdelta, eta=reta, kappa=rkappa)
     try:
         simulate_fcpgs(N, S, lam, mu, gamma, delta, eta, kappa, random_tree,
                        tree_file, seed, samples, eff_pop_size, time, root_limits,
                        directory, fissionmodel, fission_rate, output, no_tree,
                        random_parameters=random_parameters, generation_time=generation_time,
-                       stem_bounds=stem_bounds, max_tree_attempts=max_tree_attempts,
+                       origin_to_mrca_bounds=origin_to_mrca_bounds, max_tree_attempts=max_tree_attempts,
                        r_library=r_library, rscript=rscript, origin_to_lca=origin_to_lca)
     except ValueError as error:
         raise click.ClickException(str(error)) from error

@@ -15,17 +15,17 @@ import flipflopphylogenysimulate as simulator
 
 
 class ContractTests(unittest.TestCase):
-    def test_founder_duration_and_stem_bounds_must_both_fit(self):
+    def test_founder_duration_and_origin_to_mrca_bounds_must_both_fit(self):
         for bounds, expected in ((None, [3, 5]), ("1,4", [3, 4]), ("3.5,4", [3.5, 4])):
             with self.subTest(bounds=bounds):
                 contract = backend.validate_constraints(4, 10000, .3, 5, bounds, origin_to_lca=3)
-                self.assertEqual(contract["stem_bounds_years"], expected)
+                self.assertEqual(contract["origin_to_mrca_bounds_years"], expected)
                 self.assertEqual(contract["crown_bounds_years"], [5 - expected[1], 5 - expected[0]])
         for duration in (-1, np.nan, np.inf, 4, 5):
             with self.subTest(duration=duration), self.assertRaisesRegex(ValueError, "origin_to_lca"):
                 backend.validate_constraints(4, 10000, .3, 5, "1,4", origin_to_lca=duration)
 
-    def test_default_and_explicit_stem_bounds(self):
+    def test_default_and_explicit_origin_to_mrca_bounds(self):
         default = backend.validate_constraints(10, 10000, .3, 50)
         self.assertEqual(default["crown_bounds_years"], [0, 50])
         self.assertEqual(default["pairwise_time_scale_years"], 3000)
@@ -57,7 +57,7 @@ class ContractTests(unittest.TestCase):
 class BackendTests(unittest.TestCase):
     def test_strong_conditioning_at_fifty_tips(self):
         tree, metadata = simulator.generate_random_tree(50, 10000, 5, 42,
-                                                      generation_time=.3, stem_bounds="4.5,4.75")
+                                                      generation_time=.3, origin_to_mrca_bounds="4.5,4.75")
         self.assertEqual(len(tree.get_terminals()), 50)
         self.assertTrue(.25 <= metadata["crown_height_years"] <= .5)
         self.assertTrue(4.5 <= tree.root.branch_length <= 4.75)
@@ -119,7 +119,7 @@ class CliTests(unittest.TestCase):
             output = Path(directory) / "founder"
             metadata = json.loads((output / "founderParameters.json").read_text())
             tree = simulator.read_newick_tree(output / "founder.tree")
-            self.assertEqual(metadata["coalescent"]["stem_bounds_years"], [3.5, 10])
+            self.assertEqual(metadata["coalescent"]["origin_to_mrca_bounds_years"], [3.5, 10])
             self.assertEqual(metadata["origin_to_lca"], 3.5)
             self.assertGreaterEqual(metadata["lca_to_mrca_years"], 0)
             self.assertAlmostEqual(tree.root.branch_length, 3.5 + metadata["lca_to_mrca_years"])
@@ -130,7 +130,7 @@ class CliTests(unittest.TestCase):
         result = CliRunner().invoke(simulator.main, ["--random_tree", "--root_limits", "0,1"])
         self.assertNotEqual(result.exit_code, 0)
         self.assertIn("uniform stem draw", result.output)
-        self.assertIn("--stem_bounds", result.output)
+        self.assertIn("--origin_to_mrca_bounds", result.output)
 
     def test_full_default_bounds_simulation_records_calibration(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -142,7 +142,7 @@ class CliTests(unittest.TestCase):
             coalescent = metadata["coalescent"]
             self.assertEqual(coalescent["population_convention"], "haploid")
             self.assertEqual(coalescent["pairwise_time_scale_years"], 3000)
-            self.assertEqual(coalescent["stem_bounds_years"], [0,5])
+            self.assertEqual(coalescent["origin_to_mrca_bounds_years"], [0,5])
             self.assertEqual(coalescent["r_seed"], metadata["tree_seed"])
             self.assertEqual(coalescent["bounded_draw_proposals"], 1)
             self.assertEqual(coalescent["total_age_years"], 5)
