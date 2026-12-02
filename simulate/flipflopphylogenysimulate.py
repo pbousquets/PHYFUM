@@ -11,6 +11,7 @@ import seaborn as sns
 from matplotlib.backends.backend_pdf import PdfPages
 import os
 import json
+import warnings
 from io import StringIO
 
 import bounded_coalescent
@@ -75,7 +76,7 @@ def read_newick_tree(source):
     return trees[0]
 
 
-def validate_tree(tree):
+def validate_tree(tree, origin_to_lca=0.0):
     """Require an explicit stem and branch lengths for a binary crown."""
     if tree.root.branch_length is None:
         raise ValueError("The tree must specify a stem length on its root; use ':0' for a zero-length stem")
@@ -87,17 +88,20 @@ def validate_tree(tree):
             raise ValueError("The tree must be binary: each internal node must have exactly two children")
     if not any(clade is not tree.root and clade.branch_length > 0 for clade in tree.find_clades()):
         raise ValueError("The tree must have at least two tips and a positive crown height")
+    if not 0 <= origin_to_lca <= tree.root.branch_length:
+        raise ValueError("origin_to_lca must be finite, nonnegative and within the Newick root branch")
 
 
 def generate_random_tree(samples, eff_pop_size, time, seed, *, generation_time=0.3,
-                         stem_bounds=None, max_attempts=10000, r_library=None, rscript="Rscript"):
+                         stem_bounds=None, max_attempts=10000, r_library=None, rscript="Rscript",
+                         origin_to_lca=0.0):
     """Sample a bounded crown and residual stem at a fixed origin age in years."""
     newick, metadata = bounded_coalescent.sample_tree(
         samples, eff_pop_size, generation_time, time, stem_bounds, seed,
-        max_attempts, r_library, rscript,
+        max_attempts, r_library, rscript, origin_to_lca=origin_to_lca,
     )
     tree = read_newick_tree(StringIO(newick))
-    validate_tree(tree)
+    validate_tree(tree, origin_to_lca)
     depths = tree.depths()
     tip_ages = np.array([depths[tip] for tip in tree.get_terminals()])
     if len(tip_ages) != samples or not np.allclose(tip_ages, time, rtol=1e-12, atol=0):
@@ -114,6 +118,18 @@ def generate_state_var(S):
 def generate_rate_matrix(S, lam, mu, gamma, stateVar=None):
     if stateVar is None:
         stateVar = generate_state_var(S)
+
+    if S == 1:
+        # Columns are source states U, H, M. A single diploid cell can switch
+        # either allele but has no other niche cell to replace.
+        single_cell = np.array([
+            [-2 * mu, gamma, 0],
+            [2 * mu, -(mu + gamma), 2 * gamma],
+            [0, mu, -2 * gamma],
+        ], dtype=float)
+        # k + 2*m counts methylated alleles, indexing U, H and M as 0, 1 and 2.
+        order = [k + 2 * m for k, m in stateVar]
+        return single_cell[np.ix_(order, order)]
 
     RateMatrix = np.zeros((len(stateVar), len(stateVar)))
 
@@ -404,6 +420,8 @@ def simulate_beta(
     rng=None,
     fission_rng=None,
     observation_rng=None,
+    *,
+    origin_to_lca=0.0,
 ):
     """
     Simulate fCpG beta values on a tree.
@@ -426,8 +444,11 @@ def simulate_beta(
         If 0, reduces to the previous behaviour (fissions only at nodes).
     rng, fission_rng, observation_rng : numpy.random.Generator, optional
         Independent generators for methylation, fission, and observation noise.
+    origin_to_lca : float
+        Years at the start of the root branch spent as a single founder cell.
+        At the LCA its state is copied into all S niche cells.
     """
-    validate_tree(tree)
+    validate_tree(tree, origin_to_lca)
     if rng is None:
         rng = np.random.default_rng()
     if fission_rng is None:
@@ -438,14 +459,28 @@ def simulate_beta(
     stateVar = generate_state_var(S)
     RateMatrix = generate_rate_matrix(S, lam, mu, gamma, stateVar)
 
-    initialConditions = np.zeros((int(0.5 * (S + 1) * (S + 2)), N))
-    initialConditions[[0, -1], :] = 0.5
+    lca_to_mrca = tree.root.branch_length - origin_to_lca
+    founder_probabilities = np.array([0.5, 0.0, 0.5])  # U, H, M at the origin
+    if origin_to_lca > 0:
+        warnings.warn(
+            f"Using the first {origin_to_lca:g} years of the {tree.root.branch_length:g}-year "
+            "root branch for single-cell evolution without crypt fission. "
+            f"The remaining {lca_to_mrca:g} years use the crypt model.",
+            stacklevel=2,
+        )
+        founder_matrix = generate_rate_matrix(1, 0.0, mu, gamma)
+        founder_probabilities = linalg.expm(founder_matrix * origin_to_lca) @ founder_probabilities
 
-    stateInit = multinomial_rvs(1, initialConditions, rng)
+    # Error-free expansion maps a single founder to (0,0), (S,0) or (0,S).
+    # Each site draws one shared state for all S cells at the LCA.
+    lca_probabilities = np.zeros((len(stateVar), N))
+    lca_probabilities[[0, S, -1], :] = founder_probabilities[:, None]
+
+    lca_state = multinomial_rvs(1, lca_probabilities, rng)
     tree.root.fcpgs = evolve_branch_with_fission(
         RateMatrix,
-        stateInit,
-        tree.root.branch_length,
+        lca_state,
+        lca_to_mrca,
         rng,
         fission_rate=fission_rate,
         fissionmodel=fissionmodel,
@@ -542,6 +577,7 @@ def simulate_fcpgs(
     no_tree,
     *,
     random_parameters=None,
+    origin_to_lca=0.0,
     generation_time=0.3,
     stem_bounds=None,
     max_tree_attempts=10000,
@@ -579,7 +615,7 @@ def simulate_fcpgs(
         tree, coalescent_metadata = generate_random_tree(
             samples, eff_pop_size, time, tree_seed, generation_time=generation_time,
             stem_bounds=stem_bounds, max_attempts=max_tree_attempts,
-            r_library=r_library, rscript=rscript,
+            r_library=r_library, rscript=rscript, origin_to_lca=origin_to_lca,
         )
         arguments["coalescent"] = coalescent_metadata
         arguments["tree_time"] = coalescent_metadata["crown_height_years"]
@@ -589,7 +625,8 @@ def simulate_fcpgs(
             raise ValueError("Provide a tree_file or activate --random_tree")
         tree = read_newick_tree(tree_file)
 
-    validate_tree(tree)
+    validate_tree(tree, origin_to_lca)
+    arguments["lca_to_mrca_years"] = tree.root.branch_length - origin_to_lca
     output = output if output else f"{S}_{lam}_{mu}_{gamma}_{kappa}_{samples}"
     arguments["output"] = output
     directory = f"{directory}/{output}"
@@ -631,6 +668,7 @@ def simulate_fcpgs(
         rng=streams["methylation"],
         fission_rng=streams["fission"],
         observation_rng=streams["observation"],
+        origin_to_lca=origin_to_lca,
     )
 
     # Save imported trees too, with their labels and explicit stem intact.
@@ -685,6 +723,7 @@ def simulate_fcpgs(
 @click.option("--eff_pop_size", default=10_000, help="Haploid effective crypt population size Ne", type=float, cls=CustomOption, help_group="Phylogenetic tree")
 @click.option("--generation_time", default=0.3, help="Fixed years per effective crypt generation; pairwise time scale = Ne * generation_time", type=float, cls=CustomOption, help_group="Phylogenetic tree")
 @click.option("--time", default=30, help="Total origin-to-tip age H in years, including the stem", type=float, cls=CustomOption, help_group="Phylogenetic tree")
+@click.option("--origin_to_lca", default=0.0, help="Years of single-cell evolution at the start of the root branch, before crypt expansion and fission.", type=float, cls=CustomOption, help_group="Phylogenetic tree")
 @click.option("--stem_bounds", default=None, help="Optional allowed stem durations min,max in years; 0 <= min < max <= time. Stem = H - sampled crown height, not a uniform draw.", type=str, cls=CustomOption, help_group="Phylogenetic tree")
 @click.option("--root_limits", default=None, help="Retired uniform-stem option; use --stem_bounds with the new bounds interpretation", type=str, cls=CustomOption, help_group="Phylogenetic tree")
 @click.option("--max_tree_attempts", default=10000, help="Maximum direct upper-bounded draws for stem interval filtering", type=click.IntRange(min=1), cls=CustomOption, help_group="Phylogenetic tree")
@@ -695,7 +734,7 @@ def simulate_fcpgs(
 @click.option("--fissionmodel", default="simple", help="Fission model used when a branch divides (simple, double, hyper, bud)", type=str, cls=CustomOption, help_group="Other")
 @click.option("--output", required=False, help="Prefix that output files will carry", type=str, cls=CustomOption, help_group="Other")
 @click.option("--no_tree", default=False, help="Whether to avoid plotting the phylogenetic tree", is_flag=True, cls=CustomOption, help_group="Other")
-def main(N, S, lam, mu, gamma, delta, eta, kappa, rlam, rmu, metbias, rdelta, reta, rkappa, random_tree, tree_file, seed, samples, eff_pop_size, time, root_limits, directory, fissionmodel, fission_rate, output, no_tree, generation_time, stem_bounds, max_tree_attempts, r_library, rscript):
+def main(N, S, lam, mu, gamma, delta, eta, kappa, rlam, rmu, metbias, rdelta, reta, rkappa, random_tree, tree_file, seed, samples, eff_pop_size, time, root_limits, directory, fissionmodel, fission_rate, output, no_tree, generation_time, stem_bounds, max_tree_attempts, r_library, rscript, origin_to_lca):
     random_parameters = dict(lam=rlam, mu=rmu, metbias=metbias, delta=rdelta, eta=reta, kappa=rkappa)
     try:
         simulate_fcpgs(N, S, lam, mu, gamma, delta, eta, kappa, random_tree,
@@ -703,7 +742,7 @@ def main(N, S, lam, mu, gamma, delta, eta, kappa, rlam, rmu, metbias, rdelta, re
                        directory, fissionmodel, fission_rate, output, no_tree,
                        random_parameters=random_parameters, generation_time=generation_time,
                        stem_bounds=stem_bounds, max_tree_attempts=max_tree_attempts,
-                       r_library=r_library, rscript=rscript)
+                       r_library=r_library, rscript=rscript, origin_to_lca=origin_to_lca)
     except ValueError as error:
         raise click.ClickException(str(error)) from error
 

@@ -10,6 +10,7 @@ import runpy
 import tempfile
 import unittest
 from unittest.mock import patch
+import warnings
 
 os.environ.setdefault("MPLBACKEND", "Agg")
 
@@ -74,6 +75,58 @@ class ReproducibilityTests(unittest.TestCase):
         np.testing.assert_array_equal(first["fission"].random(20), second["fission"].random(20))
 
 
+class FounderBranchTests(unittest.TestCase):
+    def test_full_founder_stem_matches_independent_alleles(self):
+        cells, sites, years = 4, 16000, 2
+        mu, gamma = 0.15, 0.45
+        with self.assertWarnsRegex(UserWarning, "single-cell"):
+            tree = simulate_latent(tree=read_tree("(A:1,B:1):2;"), cells=cells,
+                                   N=sites, origin_to_lca=years, mu=mu, gamma=gamma,
+                                   model="simple")
+
+        # Conditional on either origin state, the two alleles switch independently.
+        # Their shared origin makes the endpoint a mixture of two binomials.
+        equilibrium = mu / (mu + gamma)
+        decay = np.exp(-(mu + gamma) * years)
+        expected = np.zeros(3)
+        for initial in (0, 1):
+            p = equilibrium + (initial - equilibrium) * decay
+            expected += 0.5 * np.array([(1 - p)**2, 2 * p * (1 - p), p**2])
+        counts = tree.root.fcpgs.sum(axis=1)
+        clonal_counts = counts[[0, cells, -1]]
+        self.assertEqual(clonal_counts.sum(), sites)
+        np.testing.assert_allclose(clonal_counts / sites, expected, atol=0.015, rtol=0)
+
+    def test_only_crypt_segments_receive_fission(self):
+        evolve = simulator.evolve_branch_with_fission
+        with patch.object(simulator, "evolve_branch_with_fission", wraps=evolve) as branches:
+            with self.assertWarnsRegex(UserWarning, "remaining 0.5 years"):
+                tree = simulate_latent(tree=read_tree("(A:1,B:2):3.5;"), origin_to_lca=3,
+                                       model="bud", fission_rate=4)
+        self.assertEqual([call.args[2] for call in branches.call_args_list], [0.5, 1, 2])
+        for call in branches.call_args_list:
+            self.assertEqual(call.kwargs["fissionmodel"], "bud")
+            self.assertEqual(call.kwargs["fission_rate"], 4)
+        self.assertEqual(tree.root.branch_length, 3.5)
+
+    def test_default_and_zero_are_identical_and_silent(self):
+        def run(**kwargs):
+            return simulate_latent(tree=read_tree("(A:1,B:1):2;"), **kwargs)
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", UserWarning)
+            default, zero = run(), run(origin_to_lca=0)
+        for left, right in zip(default.find_clades(), zero.find_clades()):
+            np.testing.assert_array_equal(left.fcpgs, right.fcpgs)
+            if left is not default.root:
+                np.testing.assert_array_equal(left.betaNoisy, right.betaNoisy)
+
+    def test_invalid_founder_duration(self):
+        for duration in (-1, np.nan, np.inf, 2.01):
+            with self.subTest(duration=duration), self.assertRaisesRegex(ValueError, "origin_to_lca"):
+                simulate_latent(tree=read_tree("(A:1,B:2):2;"), origin_to_lca=duration)
+
+
 class TreeValidationTests(unittest.TestCase):
     def test_invalid_times_and_stem_bounds(self):
         for age in (0, -1, np.nan, np.inf):
@@ -134,6 +187,27 @@ class TreeValidationTests(unittest.TestCase):
 
 
 class CommandLineTests(unittest.TestCase):
+    def test_imported_stem_is_split_and_recorded(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "input.tree"
+            source.write_text("(A:1,B:2)root:10;")
+            options = ["--tree_file", str(source), "--nSites", "12", "--seed", "0",
+                       "--directory", directory, "--output", "split", "--no_tree"]
+            runner = CliRunner()
+            invalid = runner.invoke(simulator.main, [*options, "--origin_to_lca", "11"])
+            self.assertNotEqual(invalid.exit_code, 0)
+            self.assertIn("origin_to_lca", invalid.output)
+            output = Path(directory) / "split"
+            self.assertFalse(output.exists())
+            with self.assertWarnsRegex(UserWarning, "first 3 years of the 10-year root branch"):
+                result = runner.invoke(simulator.main, [*options, "--origin_to_lca", "3"])
+            self.assertEqual(result.exit_code, 0, result.output or repr(result.exception))
+            metadata = json.loads((output / "splitParameters.json").read_text())
+            self.assertEqual((metadata["origin_to_lca"], metadata["lca_to_mrca_years"]), (3, 7))
+            tree = simulator.read_newick_tree(output / "split.tree")
+            self.assertEqual([(c.name, c.branch_length) for c in tree.find_clades()],
+                             [("root", 10), ("A", 1), ("B", 2)])
+
     def test_random_parameters_tree_and_data_repeat_with_zero_seed(self):
         with tempfile.TemporaryDirectory() as directory:
             options = [

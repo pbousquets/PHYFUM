@@ -20,7 +20,8 @@ ASSETS = Path(__file__).resolve().parent / "bounded_coalescent"
 DEFAULT_R_LIBRARY = Path(sys.prefix) / "lib" / "phyfum-r-library"
 
 
-def validate_constraints(samples, effective_size, generation_time, total_age, stem_bounds=None):
+def validate_constraints(samples, effective_size, generation_time, total_age, stem_bounds=None,
+                         *, origin_to_lca=0.0):
     """Translate fixed origin age and optional stem bounds into a crown interval."""
     if isinstance(samples, bool) or not isinstance(samples, (int, np.integer)) or samples < 2:
         raise ValueError("samples must be an integer of at least two")
@@ -44,6 +45,11 @@ def validate_constraints(samples, effective_size, generation_time, total_age, st
             raise ValueError("Exact stem lengths (equal stem_bounds) are unsupported; provide a nonzero interval")
         if not 0 <= lower < upper <= total_age:
             raise ValueError("stem_bounds must satisfy 0 <= min < max <= time")
+    if not 0 <= origin_to_lca < upper:
+        raise ValueError("origin_to_lca must be finite, nonnegative and below the maximum stem "
+                         "duration to leave a positive crown sampling interval")
+    # The entire founder phase must fit before the crypts' MRCA.
+    lower = max(lower, origin_to_lca)
     return {
         "samples": int(samples), "effective_population_size": float(effective_size),
         "generation_duration_years": float(generation_time), "pairwise_time_scale_years": float(scale),
@@ -76,9 +82,10 @@ def run_backend(request, r_library=None, rscript="Rscript", timeout=120):
 
 
 def sample_tree(samples, effective_size, generation_time, total_age, stem_bounds, seed,
-                max_attempts=10000, r_library=None, rscript="Rscript"):
+                max_attempts=10000, r_library=None, rscript="Rscript", *, origin_to_lca=0.0):
     """Return a Newick tree and diagnostics without rescaling its crown branches."""
-    contract = validate_constraints(samples, effective_size, generation_time, total_age, stem_bounds)
+    contract = validate_constraints(samples, effective_size, generation_time, total_age, stem_bounds,
+                                    origin_to_lca=origin_to_lca)
     if isinstance(max_attempts, bool) or not isinstance(max_attempts, (int, np.integer)) or max_attempts <= 0:
         raise ValueError("max_tree_attempts must be a positive integer")
     request = dict(contract, mode="sample", seed=int(seed), count=1, max_attempts=int(max_attempts))

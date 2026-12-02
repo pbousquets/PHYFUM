@@ -1,10 +1,29 @@
 # Simulator coalescent review and implementation plan
 
-Date: 2026-11-13. Updated: 2026-12-01. Reviewed source: `a9efe9889`.
+Date: 2026-11-13. Updated: 2026-12-02. Reviewed source: `a9efe9889`.
 
 The simulator now samples a coalescent conditional on a fixed total origin-to-tip age and optional minimum/maximum stem bounds. It preserves sampled crown times and attaches the remaining duration as the stem. The backend is the authors' R package BoundedCoalescent at a pinned revision, with a focused numerical stability patch validated over the intended parameter range. The former realized-height rescaling, which removed the population-size time scale, has been removed.
 
 Implementation steps 1–9 are complete on `simulator_AI`. The original review and implementation sequence below retain the rationale and requirements; the implementation records at the end document the completed changes and checks. Distribution results are saved in `dev/reports/simulator-coalescent-validation.json`.
+
+## Simulating the origin-to-LCA founder branch
+
+`--origin_to_lca A` sets the first `A` years of the Newick root branch to single-cell evolution. The root branch spans the origin to the sampled crypts’ MRCA. The LCA is the point along it where the founder expands to the configured niche size `S`. The default of zero years reproduces the previous model.
+
+The bundled example has a 10-year root branch. From the PHYFUM repository root, this command simulates its first 3 years in a single cell and its remaining 7 years in a crypt.
+
+```bash
+python simulate/flipflopphylogenysimulate.py \
+  --tree_file simulate/test/example.tree --origin_to_lca 3 \
+  --nCells 4 --nSites 30 --fissionmodel bud --fission_rate 0.1 \
+  --seed 42 --output founder-example
+```
+
+Each site begins fully unmethylated or fully methylated with equal probability. During the founder phase, each of its two alleles gains methylation at rate `mu` and loses it at rate `gamma` per year. The simulator evolves the three-state founder distribution for `A` years and samples one state per site. At the LCA all `S` cells inherit that state. A hemimethylated founder therefore produces `S` hemimethylated cells. Cell replacement and crypt fission begin with the crypt phase. The sampled crypts first diverge at the MRCA. This matches the tied-rate founder model in PHYFUM. [Neoplasm model and rate conventions](neoplasm-implementation.md#founder-evolution-and-clonal-expansion)
+
+An imported stem can be entirely single-cell, placing the LCA at the MRCA. Requesting more years than the stem contains raises an error. For generated trees, `--time` includes both phases. The sampler uses the greater of `A` and the requested minimum stem duration as its lower stem bound. The maximum must exceed this lower bound to leave a crown-height interval with positive probability.
+
+A positive duration emits a warning with both phase lengths. The output Newick stores the full origin-to-MRCA length on its root. The parameter JSON records the two parts in years as `origin_to_lca` and `lca_to_mrca_years`. To replay a saved tree, supply its recorded `origin_to_lca` value.
 
 ## Confirmed requirements
 

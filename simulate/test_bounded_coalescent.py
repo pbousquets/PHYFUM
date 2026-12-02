@@ -15,6 +15,16 @@ import flipflopphylogenysimulate as simulator
 
 
 class ContractTests(unittest.TestCase):
+    def test_founder_duration_and_stem_bounds_must_both_fit(self):
+        for bounds, expected in ((None, [3, 5]), ("1,4", [3, 4]), ("3.5,4", [3.5, 4])):
+            with self.subTest(bounds=bounds):
+                contract = backend.validate_constraints(4, 10000, .3, 5, bounds, origin_to_lca=3)
+                self.assertEqual(contract["stem_bounds_years"], expected)
+                self.assertEqual(contract["crown_bounds_years"], [5 - expected[1], 5 - expected[0]])
+        for duration in (-1, np.nan, np.inf, 4, 5):
+            with self.subTest(duration=duration), self.assertRaisesRegex(ValueError, "origin_to_lca"):
+                backend.validate_constraints(4, 10000, .3, 5, "1,4", origin_to_lca=duration)
+
     def test_default_and_explicit_stem_bounds(self):
         default = backend.validate_constraints(10, 10000, .3, 50)
         self.assertEqual(default["crown_bounds_years"], [0, 50])
@@ -97,6 +107,25 @@ class BackendTests(unittest.TestCase):
 
 
 class CliTests(unittest.TestCase):
+    def test_generated_stem_reserves_founder_time_within_fixed_total_age(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertWarnsRegex(UserWarning, "single-cell"):
+                result = CliRunner().invoke(simulator.main, [
+                    "--random_tree", "--samples", "4", "--time", "10", "--origin_to_lca", "3.5",
+                    "--nSites", "12", "--seed", "0", "--directory", directory,
+                    "--output", "founder", "--no_tree",
+                ])
+            self.assertEqual(result.exit_code, 0, result.output or repr(result.exception))
+            output = Path(directory) / "founder"
+            metadata = json.loads((output / "founderParameters.json").read_text())
+            tree = simulator.read_newick_tree(output / "founder.tree")
+            self.assertEqual(metadata["coalescent"]["stem_bounds_years"], [3.5, 10])
+            self.assertEqual(metadata["origin_to_lca"], 3.5)
+            self.assertGreaterEqual(metadata["lca_to_mrca_years"], 0)
+            self.assertAlmostEqual(tree.root.branch_length, 3.5 + metadata["lca_to_mrca_years"])
+            for tip in tree.get_terminals():
+                self.assertAlmostEqual(tree.root.branch_length + tree.distance(tree.root, tip), 10)
+
     def test_legacy_option_gives_explicit_migration_message(self):
         result = CliRunner().invoke(simulator.main, ["--random_tree", "--root_limits", "0,1"])
         self.assertNotEqual(result.exit_code, 0)
