@@ -101,6 +101,26 @@ when replaying the saved Newick, which encodes the full stem as a single
 length. If either `nu` or `zeta` differs from its resolved default, the
 automatic output name includes both rates.
 
+## Neoplasm simulation batch
+
+```bash
+python simulate/run_all_new_combinations_neoplasm.py
+```
+
+The batch combines the 50 paired `lam`, `mu`, and `gamma` settings from
+`run_all_new_combinations.py` with niche sizes `S = 3, 6` and founder
+durations `A = 5, 20` years. Each of the 200 conditions gets one simulation
+with 2,000 sites and five samples. The origin is 70 years before sampling,
+`Ne = 100`, and the default generation time is 0.3 years. The bounded
+coalescent samples the stem within `[A + 5, H - 5]`, which gives 10–65
+years for `A = 5` and 25–65 years for `A = 20`.
+
+Outputs go under `neoplasm_simulations/` in the working directory. File
+prefixes encode `S`, `lam`, `mu`, `gamma`, and `A`. The bounds follow from
+`A` and the fixed origin age. Each `Parameters.json` records the fixed
+and variable inputs, resolved switching rates, seeds, and realized tree
+timing. Rerunning the batch skips conditions with readable parameter JSON.
+
 ## Validation
 
 The simulator tests compare founder probabilities against an analytic
