@@ -12,8 +12,8 @@ from methylationBetas2xml import main
 
 
 class NeoplasmXMLTest(unittest.TestCase):
-    def generate(self, mle=False, **kwargs):
-        generator = createXML(age=0.1, neoplasm=True, **kwargs)
+    def generate(self, mle=False, neoplasm=True, **kwargs):
+        generator = createXML(age=0.1, neoplasm=neoplasm, **kwargs)
         generator.addSamples(SimpleNamespace(
             sample_names=["A", "B", "C"], samples=["0.1,0.5", "0.2,0.6", "0.3,0.7"]))
         generator.buildDoc("test", iterations=100, sampling=10, screenSampling=10,
@@ -65,6 +65,33 @@ class NeoplasmXMLTest(unittest.TestCase):
                     for node in root.iter():
                         if node.get("idref"):
                             self.assertEqual(node.tag, definitions[node.get("idref")])
+
+    def test_shared_xml_conventions(self):
+        for cells in (2, 3, 5):
+            for four_rates in (False, True):
+                regular = self.generate(neoplasm=False, stemCells=cells, four_rates=four_rates)
+                neoplasm = self.generate(stemCells=cells, four_rates=four_rates)
+                for root, model_name, expected in (
+                        (regular, "flipflopCenancestorFrequency",
+                         [0.5] + [0.0] * ((cells + 1) * (cells + 2) // 2 - 2) + [0.5]),
+                        (neoplasm, "flipflopNeoplasmCenancestorFrequency", [0.5, 0, 0.5])):
+                    model = root.find(model_name)
+                    self.assertIsNone(model.get("methylatedProportion"))
+                    actual = [float(v) for v in model.find("frequencies/parameter").get("value").split()]
+                    self.assertEqual(actual, expected)
+                    definitions = {n.get("id"): n.tag for n in root.iter() if n.get("id")}
+                    for node in root.iter():
+                        if node.get("idref"):
+                            self.assertEqual(node.tag, definitions[node.get("idref")])
+                # Shared model components and ordinary tree proposals use identical XML.
+                for root in (regular, neoplasm):
+                    for node in root.iter():
+                        node.text = (node.text or "").strip()
+                        node.tail = ""
+                for path in ("treeModel", "flipflopModel", "siteModel", "AFsequenceErrorModel",
+                             "coalescentLikelihood", "operators/subtreeSlide", "operators/narrowExchange",
+                             "operators/wideExchange", "operators/wilsonBalding", "operators/upDownOperator"):
+                    self.assertEqual(ET.tostring(regular.find(path)), ET.tostring(neoplasm.find(path)))
 
     def test_fraction_endpoints_and_origin_override(self):
         for q in (0, 1):

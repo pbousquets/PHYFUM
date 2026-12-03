@@ -126,7 +126,7 @@ class createXML:
 
             self.newSection("Generate a tree model")
             with self.tag("treeModel", id="treeModel"):
-                self.doc.stag("coalescentSimulator" if self.neoplasm else "coalescentTree", idref="startingTree")
+                self.doc.stag("coalescentSimulator", idref="startingTree")
                 with self.tag("rootHeight"):
                     self.doc.stag("parameter", id="treeModel.rootHeight")
                 with self.tag("nodeHeights", internalNodes="true"):
@@ -139,7 +139,7 @@ class createXML:
                 with self.tag("model"):
                     self.doc.stag("constantSize", idref="constant")
                 with self.tag("populationTree"):
-                    self.doc.stag("treeModel ", idref="treeModel")
+                    self.doc.stag("treeModel", idref="treeModel")
 
             self.newSection("The strict clock (uniform rates across branches)")
             with self.tag("strictClockCenancestorBranchRates", id="branchRates"):
@@ -148,7 +148,7 @@ class createXML:
 
             self.newSection("The substitution model")
             with self.tag("flipflopModel", id="flipflopSubstitutionModel", normalize=self.normalize):
-                self.doc.stag("afalignment" if self.neoplasm else "alignment", idref="alignment")
+                self.doc.stag("afalignment", idref="alignment")
                 with self.tag("stemCells"):
                     self.doc.stag("parameter", idref="alignment.stemCells")
                 with self.tag("mu"):
@@ -166,24 +166,20 @@ class createXML:
                 with self.tag("substitutionModel"):
                     self.doc.stag("flipflopModel", idref="flipflopSubstitutionModel")
 
-            self.newSection("The cenancestor frequency")
             if self.neoplasm:
-                self.addNeoplasmFrequency()
-            else:
-                with self.tag("flipflopCenancestorFrequency", id="cenancestorFrequencyModel", methylatedProportion="0.5"):
-                    self.doc.stag("alignment", idref="alignment")
-                    with self.tag("frequencies"):
-                        self.doc.stag("parameter", id="cenancestor.frequencies", value="1")
+                self.addNeoplasmTiming()
+            self.newSection("The cenancestor frequency")
+            self.addCenancestorFrequency()
 
             self.newSection("The cenancestor treelikelihood")
             timing_attributes = {} if self.neoplasm else {"heightRules": "true"}
             with self.tag("cenancestorTreeLikelihood", id="treeLikelihood", useAmbiguities="false", **timing_attributes):
-                self.doc.stag("afalignment" if self.neoplasm else "alignment", idref="alignment")
+                self.doc.stag("afalignment", idref="alignment")
                 self.doc.stag("treeModel", idref="treeModel")
                 self.doc.stag("siteModel", idref="siteModel")
-                self.doc.stag("flipflopNeoplasmCenancestorFrequency" if self.neoplasm else "cenancestorFrequency",
+                self.doc.stag("flipflopNeoplasmCenancestorFrequency" if self.neoplasm else "flipflopCenancestorFrequency",
                               idref="cenancestorFrequencyModel")
-                self.doc.stag("AFsequenceErrorModel" if self.neoplasm else "tipStatesModel ", idref="errorModel")
+                self.doc.stag("AFsequenceErrorModel", idref="errorModel")
                 if not self.neoplasm:
                     with self.tag("cenancestorHeight"):
                         self.doc.stag("parameter", id="luca_height", value=f"{self.age}")
@@ -235,13 +231,13 @@ class createXML:
                 self.newSection("Tree", addNewline=False)
                 with self.tag("subtreeSlide", size="2.5", gaussian="true", weight="15.0"):
                     self.newSection("2.5 years. They will be automatically optimized by BEAST though", addNewline=False)
-                    self.doc.stag("treeModel" if self.neoplasm else "parameter", idref="treeModel")
+                    self.doc.stag("treeModel", idref="treeModel")
                 with self.tag("narrowExchange", weight="15.0"):
-                    self.doc.stag("treeModel" if self.neoplasm else "parameter", idref="treeModel")
+                    self.doc.stag("treeModel", idref="treeModel")
                 with self.tag("wideExchange", weight="3.0"):
-                    self.doc.stag("treeModel" if self.neoplasm else "parameter", idref="treeModel")
+                    self.doc.stag("treeModel", idref="treeModel")
                 with self.tag("wilsonBalding", weight="3.0"):
-                    self.doc.stag("treeModel" if self.neoplasm else "parameter", idref="treeModel")
+                    self.doc.stag("treeModel", idref="treeModel")
                 with self.tag("scaleOperator", scaleFactor="0.25", weight="3.0"):
                     self.doc.stag("parameter", idref="treeModel.rootHeight")
                 if self.mrcaSampling:
@@ -396,7 +392,7 @@ class createXML:
                     with self.tag("harmonicMeanAnalysis", fileName=f"{output}.log"):
                         self.doc.stag("likelihoodColumn", name="likelihood")
 
-    def addNeoplasmFrequency(self) -> None:
+    def addNeoplasmTiming(self) -> None:
         """Use one timing model for founder evolution, likelihood, priors and logs."""
         with self.tag("neoplasmTiming", id="neoplasm.timing", priorCoordinate=self.priorCoordinate):
             self.doc.stag("treeModel", idref="treeModel")
@@ -407,16 +403,31 @@ class createXML:
                                      ("founder.duration", "duration")):
             with self.tag("neoplasmTimingParameter", id=identifier, quantity=quantity):
                 self.doc.stag("neoplasmTiming", idref="neoplasm.timing")
-        with self.tag("flipflopNeoplasmCenancestorFrequency", id="cenancestorFrequencyModel"):
+
+    def addCenancestorFrequency(self) -> None:
+        """Emit explicit probabilities in the state space required by each model."""
+        if self.neoplasm:
+            model = "flipflopNeoplasmCenancestorFrequency"
+            identifier = "origin.frequencies"
+            frequencies = self.originFrequencies
+        else:
+            model = "flipflopCenancestorFrequency"
+            identifier = "cenancestor.frequencies"
+            # Regular frequencies already describe the whole niche at the LCA.
+            state_count = int((self.stemCells + 1) * (self.stemCells + 2) / 2)
+            frequencies = [0.5] + [0.0] * (state_count - 2) + [0.5]
+        with self.tag(model, id="cenancestorFrequencyModel"):
             self.doc.stag("afalignment", idref="alignment")
-            self.doc.stag("neoplasmTiming", idref="neoplasm.timing")
+            if self.neoplasm:
+                self.doc.stag("neoplasmTiming", idref="neoplasm.timing")
             with self.tag("frequencies"):
-                self.doc.stag("parameter", id="origin.frequencies",
-                              value=" ".join(str(value) for value in self.originFrequencies))
-            # Sharing rate Parameters couples founder and niche evolution.
-            for rate in ["mu", "gamma"] + list(self.extraRates):
-                with self.tag(rate):
-                    self.doc.stag("parameter", idref=f"flipflop.{rate}")
+                self.doc.stag("parameter", id=identifier,
+                              value=" ".join(str(value) for value in frequencies))
+            if self.neoplasm:
+                # Sharing rate Parameters couples founder and niche evolution.
+                for rate in ["mu", "gamma"] + list(self.extraRates):
+                    with self.tag(rate):
+                        self.doc.stag("parameter", idref=f"flipflop.{rate}")
 
     def newSection(self, text: str, addNewline: str = True) -> None:
         init = "\n" if addNewline else ""

@@ -362,6 +362,17 @@ The corresponding Python API is
 origin_frequencies=(0.5, 0, 0.5))`. It also accepts `four_rates=True` and
 optional `nu`/`zeta`. Omitting `neoplasm` generates regular PHYFUM XML.
 
+Both modes use explicit probability vectors and reference objects with their
+defining XML tags (`afalignment`, `AFsequenceErrorModel`, `treeModel`, and
+`coalescentSimulator`). This keeps shared components consistent and supports
+strict BEAST parsing. Explicit vectors also show the actual probabilities
+without a separate initialization attribute. The vector sizes reflect the
+model: neoplasm specifies three origin states, while regular PHYFUM specifies
+the full niche distribution at the LCA, initialized to 0.5 in each fully
+unmethylated/methylated state and zero elsewhere. The different frequency
+model tags, timing representations and timing accessor tags identify objects
+with different roles and are retained.
+
 ### Configuring the XML directly
 
 The following fragments assume the named alignment, tree and rates exist.
@@ -509,12 +520,17 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover \
   -s simulate/XMLgenerator -p 'test_*.py' -v
 ```
 
-All 23 generator/converter tests pass, including five neoplasm tests covering
+All 24 generator/converter tests pass, including six neoplasm/shared-XML tests covering
 both rate modes, all prior coordinates, timing and operator wiring, strict
 idref tag compatibility, origin-frequency overrides, fraction endpoints,
-MLE prior references, CLI options and invalid-input rejection. Regular-model
-output also matches the established generator output byte for byte for the
-checked tied/four-rate, reflected-root and MLE combinations.
+MLE prior references, CLI options and invalid-input rejection. Shared model
+components and ordinary tree proposals match between regular and neoplasm
+XML. Explicit regular frequency vectors are checked across niche sizes.
+
+Regular and neoplasm configurations, each with tied and independent rates,
+complete 100-step strict BEAST runs with finite scores. For regular PHYFUM,
+same-seed comparisons with the equivalent alias/proportion-based XML produce
+identical logged values throughout the checked runs.
 
 Three CLI-generated analyses complete 100 steps with strict BEAST parsing,
 covering each prior coordinate and both tied and independent rates. The
