@@ -417,10 +417,10 @@ Define the founder frequencies and derived timing accessors:
     <mu><parameter idref="flipflop.mu"/></mu>
     <gamma><parameter idref="flipflop.gamma"/></gamma>
 </flipflopNeoplasmCenancestorFrequency>
-<neoplasmTimingParameter id="luca_height" quantity="height">
+<neoplasmTimingParameter id="lca.height" quantity="height">
     <neoplasmTiming idref="neoplasm.timing"/>
 </neoplasmTimingParameter>
-<neoplasmTimingParameter id="luca_branch" quantity="branch">
+<neoplasmTimingParameter id="lca.branch" quantity="branch">
     <neoplasmTiming idref="neoplasm.timing"/>
 </neoplasmTimingParameter>
 <neoplasmTimingParameter id="founder.duration" quantity="duration">
@@ -460,7 +460,7 @@ to the derived accessor, for example:
 ```xml
 <neoplasmTiming idref="neoplasm.timing"/>
 <uniformPrior lower="0.0" upper="45.0">
-    <neoplasmTimingParameter idref="luca_height"/>
+    <neoplasmTimingParameter idref="lca.height"/>
 </uniformPrior>
 ```
 

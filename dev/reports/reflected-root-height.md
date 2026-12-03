@@ -33,7 +33,7 @@ regression tests exercise that operator in the fixed-LCA PHYFUM setting.
 </randomWalkOperator>
 ```
 
-The generator uses the same age for this upper limit and luca_height. There
+The generator uses the same age for this upper limit and lca.height. There
 is deliberately no explicit lower attribute: TreeModel's root parameter
 supplies the current maximum of its two child heights. TreeModel preserves
 the root parameter's identity when a topology edit replaces the root node,
@@ -43,8 +43,8 @@ Only the root height changes. With H the fixed LCA height, R the root height,
 and L the oldest-child height, the proposal reflects R+U[-w,w] into [L,H].
 Multiple boundary crossings are reflected, not clipped or resampled. The
 interval is unchanged by this root-only move, so its log Hastings correction
-is zero. The existing heightRules=true likelihood derives luca_branch=H-R.
-Neither luca_branch nor luca_height receives an independent operator.
+is zero. The existing heightRules=true likelihood derives lca.branch=H-R.
+Neither lca.branch nor lca.height receives an independent operator.
 
 The initial window is 2.5 time units (years in generated XML), the weight is
 3, and automatic tuning is enabled. These are initial settings, not an
@@ -56,7 +56,7 @@ operators, rate/tree up-down move, and every prior are retained unchanged.
 This configuration is for a fixed LCA with a valid initial tree and a
 nondegenerate interval L<H. It is not a solution for a moving LCA: a literal
 upper limit would not follow a sampled cenancestor height. If the fixed age
-is edited manually, update both luca_height and the operator's upper limit.
+is edited manually, update both lca.height and the operator's upper limit.
 The XML generator keeps them synchronized automatically.
 
 ## Adding the move to an existing XML
@@ -102,12 +102,12 @@ stem prior still rejects roots older than the fixed LCA.
 ## Simulation study
 
 In the user's simulation study, adding the reflected move did not change
-the observed accuracy of luca_branch estimates or overall accuracy. The
-effective sample size (ESS) of luca_branch improved with the new operator.
+the observed accuracy of lca.branch estimates or overall accuracy. The
+effective sample size (ESS) of lca.branch improved with the new operator.
 The study found no statistically significant association between the ESS
-improvement and luca_branch length. The results therefore leave open whether
+improvement and lca.branch length. The results therefore leave open whether
 the gain came from the reflected proposal itself or from proposing more
-updates to the MRCA height, which determines luca_branch. A comparison with
+updates to the MRCA height, which determines lca.branch. A comparison with
 matched total weight for root-height proposals would help distinguish these
 explanations.
 

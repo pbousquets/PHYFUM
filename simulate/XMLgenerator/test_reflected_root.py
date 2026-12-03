@@ -29,8 +29,8 @@ class ReflectedRootXMLTest(unittest.TestCase):
         self.assertIsNotNone(root.find("operators/scaleOperator/parameter[@idref='treeModel.rootHeight']"))
         self.assertIsNotNone(root.find("operators/upDownOperator"))
         self.assertIsNotNone(root.find("operators/subtreeSlide"))
-        self.assertEqual(root.findall("operators/.//parameter[@idref='luca_branch']"), [])
-        self.assertEqual(root.findall("operators/.//parameter[@idref='luca_height']"), [])
+        self.assertEqual(root.findall("operators/.//parameter[@idref='lca.branch']"), [])
+        self.assertEqual(root.findall("operators/.//parameter[@idref='lca.height']"), [])
 
     def test_both_rate_modes_and_different_ages(self):
         for four_rates in (False, True):

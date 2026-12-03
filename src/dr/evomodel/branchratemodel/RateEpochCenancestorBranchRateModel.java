@@ -123,9 +123,9 @@ public class RateEpochCenancestorBranchRateModel extends AbstractCenancestorBran
         throw new IllegalArgumentException("root node doesn't have a rate!");
     }
 
-    public double getBranchRate(double mrcaHeight, double lucaHeight) {
+    public double getBranchRate(double mrcaHeight, double lcaHeight) {
         double height0 = mrcaHeight;
-        double height1 = lucaHeight;
+        double height1 = lcaHeight;
         int i = 0;
 
         double rate = 0.0;

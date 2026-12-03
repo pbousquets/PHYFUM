@@ -152,10 +152,10 @@
         <afalignment idref="alignment"/>
         <lcaFraction><parameter id="lca.fraction" value="0.5" lower="0" upper="1"/></lcaFraction>
     </neoplasmTiming>
-    <neoplasmTimingParameter id="luca_height" quantity="height">
+    <neoplasmTimingParameter id="lca.height" quantity="height">
         <neoplasmTiming idref="neoplasm.timing"/>
     </neoplasmTimingParameter>
-    <neoplasmTimingParameter id="luca_branch" quantity="branch">
+    <neoplasmTimingParameter id="lca.branch" quantity="branch">
         <neoplasmTiming idref="neoplasm.timing"/>
     </neoplasmTimingParameter>
     <neoplasmTimingParameter id="founder.duration" quantity="duration">
@@ -299,7 +299,7 @@
                      with biological information when available. No stem prior. -->
                 <neoplasmTiming idref="neoplasm.timing"/>
                 <uniformPrior lower="0.0" upper="45.0">
-                    <neoplasmTimingParameter idref="luca_height"/>
+                    <neoplasmTimingParameter idref="lca.height"/>
                 </uniformPrior>
 			</prior>
 			<likelihood id="likelihood">
@@ -334,8 +334,8 @@
 			<parameter idref="flipflop.lambda"/>
 			<parameter idref="alignment.stemCells"/>
 			<parameter idref="treeModel.rootHeight"/>
-			<neoplasmTimingParameter idref="luca_height"/>
-			<neoplasmTimingParameter idref="luca_branch"/>
+			<neoplasmTimingParameter idref="lca.height"/>
+			<neoplasmTimingParameter idref="lca.branch"/>
             <parameter idref="lca.fraction"/>
             <neoplasmTimingParameter idref="founder.duration"/>
 			<parameter idref="constant.popSize"/>

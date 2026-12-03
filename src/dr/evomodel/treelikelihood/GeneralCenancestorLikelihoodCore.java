@@ -531,7 +531,7 @@ public class GeneralCenancestorLikelihoodCore extends AbstractCenancestorLikelih
     /*	  *//**
      * Calculates pattern log likelihoods at a node.
      * @param partials the partials used to calculate the likelihoods
-     * @param probs the transition probability for branch length luca-mrca
+     * @param probs the transition probability for branch length lca-mrca
      * @param outLogLikelihoods an array into which the likelihoods will go
      *//*//RUMEN (DM)
     public void calculateLogLikelihoods(double[] partials, double[] probs, double[] outLogLikelihoods)

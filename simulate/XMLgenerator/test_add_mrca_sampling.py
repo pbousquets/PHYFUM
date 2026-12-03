@@ -50,7 +50,7 @@ class AddMRCASamplingTest(unittest.TestCase):
         height.set("value", "67.5")
         likelihood.find("cenancestorHeight").remove(height)
         root.append(height)
-        ET.SubElement(likelihood.find("cenancestorHeight"), "parameter", idref="luca_height")
+        ET.SubElement(likelihood.find("cenancestorHeight"), "parameter", idref="lca.height")
         root.find("treeModel/rootHeight/parameter").set("id", "custom.root")
         for tag in ("log", "pathSamplingAnalysis", "steppingStoneSamplingAnalysis"):
             ET.SubElement(root, tag, fileName="results/run.MLE.log")
@@ -76,7 +76,7 @@ class AddMRCASamplingTest(unittest.TestCase):
                 root.find("cenancestorTreeLikelihood").attrib.pop("heightRules")
             elif case == "moving_lca":
                 op = ET.SubElement(root.find("operators"), "scaleOperator")
-                ET.SubElement(op, "parameter", idref="luca_height")
+                ET.SubElement(op, "parameter", idref="lca.height")
             elif case in ("nan", "negative", "vector"):
                 height.set("value", {"nan": "nan", "negative": "-1", "vector": "4 5"}[case])
             elif case == "missing_root":

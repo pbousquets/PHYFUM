@@ -168,10 +168,10 @@
 		<cenancestorFrequency idref="cenancestorFrequencyModel"/>
 		<tipStatesModel idref="errorModel"/>
 		<cenancestorHeight>
-			<parameter id="luca_height" value="45"/>
+			<parameter id="lca.height" value="45"/>
 		</cenancestorHeight>
 		<cenancestorBranch>
-			<parameter id="luca_branch" value="10" upper="45.0" lower="0.0"/>
+			<parameter id="lca.branch" value="10" upper="45.0" lower="0.0"/>
 		</cenancestorBranch>
 		<strictClockCenancestorBranchRates idref="branchRates"/>
 	</cenancestorTreeLikelihood>
@@ -287,7 +287,7 @@
 
 				<!-- Cenancestor Prior on the branch -->
 	            <uniformPrior lower="0.0" upper="50.0">
-					<parameter idref="luca_branch"/>
+					<parameter idref="lca.branch"/>
 				</uniformPrior>
 			</prior>
 			<likelihood id="likelihood">
@@ -322,8 +322,8 @@
 			<parameter idref="flipflop.lambda"/>
 			<parameter idref="alignment.stemCells"/>
 			<parameter idref="treeModel.rootHeight"/>
-			<parameter idref="luca_height"/>
-			<parameter idref="luca_branch"/>
+			<parameter idref="lca.height"/>
+			<parameter idref="lca.branch"/>
 			<parameter idref="constant.popSize"/>
 			<parameter idref="clock.rate"/>
 			<coalescentLikelihood idref="coalescent"/>

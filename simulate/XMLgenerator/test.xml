@@ -137,10 +137,10 @@
         <siteModel idref="siteModel"/>
         <tipStatesModel  idref="errorModel"/>
         <cenancestorHeight>
-            <parameter id="luca_height" value="0" upper="60.0" lower="5.0"/>
+            <parameter id="lca.height" value="0" upper="60.0" lower="5.0"/>
         </cenancestorHeight>
         <cenancestorBranch>
-            <parameter id="luca_branch" value="1" upper="55.0" lower="0.0"/>
+            <parameter id="lca.branch" value="1" upper="55.0" lower="0.0"/>
         </cenancestorBranch>
         <strictClockCenancestorBranchRates idref="branchRates"/>
     </cenancestorTreeLikelihood>
@@ -191,9 +191,9 @@
         <uniformOperator weight="30.0">
             <parameter idref="treeModel.internalNodeHeights"/>
         </uniformOperator>
-        <!-- We operate the branch since it is relative to the root. Operating luca_height is error prone, since it depends on the root -->
+        <!-- We operate the branch since it is relative to the root. Operating lca.height is error prone, since it depends on the root -->
         <scaleOperator scaleFactor="0.2" weight="1.0">
-            <parameter idref="luca_branch"/>
+            <parameter idref="lca.branch"/>
         </scaleOperator>
         <upDownOperator scaleFactor="0.75" weight="5.0">
             <up>
@@ -201,7 +201,7 @@
             </up>
             <down>
                 <parameter idref="treeModel.allInternalNodeHeights"/>
-                <parameter idref="luca_height"/>
+                <parameter idref="lca.height"/>
             </down>
         </upDownOperator>
     </operators>
@@ -239,7 +239,7 @@
                 <parameter idref="coalescent"/>
                 <!-- Cenancestor Prior on the height, since it is easier to have a meaningful prior on it (time of the initial development of the BE fragment) -->
                 <uniformPrior lower="5.0" upper="60.0">
-                    <parameter idref="luca_height"/>
+                    <parameter idref="lca.height"/>
                 </uniformPrior>
             </prior>
             <likelihood id="likelihood">
@@ -275,8 +275,8 @@
             <parameter idref="flipflop.lambda"/>
             <parameter idref="flipflop.cells"/>
             <parameter idref="treeModel.rootHeight"/>
-            <parameter idref="luca_height"/>
-            <parameter idref="luca_branch"/>
+            <parameter idref="lca.height"/>
+            <parameter idref="lca.branch"/>
             <parameter idref="constant.popSize"/>
             <parameter idref="clock.rate"/>
             <coalescentLikelihood idref="coalescent"/>

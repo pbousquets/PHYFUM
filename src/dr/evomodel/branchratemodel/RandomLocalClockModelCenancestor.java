@@ -198,7 +198,7 @@ public class RandomLocalClockModelCenancestor extends AbstractCenancestorBranchR
                 timeTotal += branchInTime;
                 branchTotal += branchLength;
             }
-            else { //For MRCA-LUCA branch
+            else { //For MRCA-LCA branch
                 double branchInTime =cenancestorBranch.getStatisticValue(0);
 
                 double branchLength = branchInTime * unscaledBranchRates[node.getNumber()]; //This branch has rate0

@@ -44,7 +44,7 @@ class NeoplasmXMLTest(unittest.TestCase):
                     self.assertIsNone(likelihood.find("cenancestorBranch"))
                     prior = root.find("mcmc/posterior/prior")
                     self.assertEqual(len(prior.findall("neoplasmTiming")), 1)
-                    target = {"height": "luca_height", "branch": "luca_branch",
+                    target = {"height": "lca.height", "branch": "lca.branch",
                               "fraction": "lca.fraction"}[coordinate]
                     uniform = prior.find("uniformPrior")
                     self.assertEqual(uniform[0].get("idref"), target)
@@ -57,7 +57,7 @@ class NeoplasmXMLTest(unittest.TestCase):
                     self.assertIsNotNone(moves.find("neoplasmTreeScale/neoplasmTiming"))
                     self.assertEqual(moves.findall(".//neoplasmTimingParameter"), [])
                     logs = root.find("mcmc/log[@id='filelog']")
-                    for identifier in ("luca_height", "luca_branch", "founder.duration", "lca.fraction"):
+                    for identifier in ("lca.height", "lca.branch", "founder.duration", "lca.fraction"):
                         self.assertTrue(any(n.get("idref") == identifier for n in logs))
                     # Strict BEAST parsing requires idrefs to use the defining tag.
                     definitions = {n.get("id"): n.tag for n in root.iter() if n.get("id")}

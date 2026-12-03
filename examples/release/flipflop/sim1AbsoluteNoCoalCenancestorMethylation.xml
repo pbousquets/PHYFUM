@@ -161,10 +161,10 @@
 		<cenancestorFrequency idref="cenancestorFrequencyModel"/>
 		<tipStatesModel idref="errorModel"/>
 		<cenancestorHeight>
-			<parameter id="luca_height" value="45"/>
+			<parameter id="lca.height" value="45"/>
 		</cenancestorHeight>
 		<cenancestorBranch>
-			<parameter id="luca_branch" value="1" upper="45.0" lower="0.0"/>
+			<parameter id="lca.branch" value="1" upper="45.0" lower="0.0"/>
 			<!-- Value 1 as a safe starting value -->
 		</cenancestorBranch>
 		<strictClockCenancestorBranchRates idref="branchRates"/>
@@ -288,7 +288,7 @@
 
 				<!-- Cenancestor Prior on the branch -->
 	            <uniformPrior lower="0.0" upper="50.0">
-					<parameter idref="luca_branch"/>
+					<parameter idref="lca.branch"/>
 				</uniformPrior>
 				<betaPrior shape="5.0" shapeB="5.0">
 					<parameter idref="cenancestor.methylatedProportion"/>
@@ -326,8 +326,8 @@
 			<parameter idref="flipflop.lambda"/>
 			<parameter idref="alignment.stemCells"/>
 			<parameter idref="treeModel.rootHeight"/>
-			<parameter idref="luca_height"/>
-			<parameter idref="luca_branch"/>
+			<parameter idref="lca.height"/>
+			<parameter idref="lca.branch"/>
 			<parameter idref="constant.popSize"/>
 			<parameter idref="clock.rate"/>
 			<parameter idref="cenancestor.methylatedProportion"/>

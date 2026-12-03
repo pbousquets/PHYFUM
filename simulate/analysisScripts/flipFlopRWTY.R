@@ -392,7 +392,7 @@ getConvergenceTableFromChains=function(chains,params,burnin){
 #' @param x value
 #' @param parameter name of the parameter
 #' @return density of x for the parameter given
-dPrior=function(x,parameter=c("flipflop.lambda","flipflop.mu","flipflop.gamma","errorModel.kappaScale","errorModel.deltaOffset","errorModel.etaOffset","constant.popSize","luca_branch")){
+dPrior=function(x,parameter=c("flipflop.lambda","flipflop.mu","flipflop.gamma","errorModel.kappaScale","errorModel.deltaOffset","errorModel.etaOffset","constant.popSize","lca.branch")){
   parameter=match.arg(parameter)
   if(parameter=="flipflop.lambda"){
     sd=1
@@ -414,7 +414,7 @@ dPrior=function(x,parameter=c("flipflop.lambda","flipflop.mu","flipflop.gamma","
     return(dbeta(x,shape1,shape2))
   } else if (parameter=="constant.popSize"){
     return(1/x)
-  } else if (parameter=="luca_branch"){
+  } else if (parameter=="lca.branch"){
     min=0
     max=50
     return(dunif(x,min=min,max=max))
@@ -431,7 +431,7 @@ dPrior=function(x,parameter=c("flipflop.lambda","flipflop.mu","flipflop.gamma","
 #' @param minP lower cumulative probability to start the domain
 #' @param maxP higher cumulative probability to stop the domain
 #' @return data.table with an x column with the domain of the prior
-domainPrior=function(n=1000,parameter=c("flipflop.lambda","flipflop.mu","flipflop.gamma","errorModel.kappaScale","errorModel.deltaOffset","errorModel.etaOffset","constant.popSize","luca_branch"), minP=0.05, maxP=0.95){
+domainPrior=function(n=1000,parameter=c("flipflop.lambda","flipflop.mu","flipflop.gamma","errorModel.kappaScale","errorModel.deltaOffset","errorModel.etaOffset","constant.popSize","lca.branch"), minP=0.05, maxP=0.95){
   parameter=match.arg(parameter)
   from=0
   to=0
@@ -463,7 +463,7 @@ domainPrior=function(n=1000,parameter=c("flipflop.lambda","flipflop.mu","flipflo
     #Quantiles not available, we'll go from 0.1 to 100
     from=1
     to=100
-  } else if (parameter=="luca_branch"){
+  } else if (parameter=="lca.branch"){
     min=0
     max=50
     from=qunif(minP,min=min,max=max)
@@ -597,11 +597,11 @@ plotName.prefix.correlations="plotCorrelations."
 
 #Parsing Simulation parameterization
 #####
-#WARNING: there was a small prior parameterization error in the xml files, luca_branch should be a U[0,45] instead of [0,50]
+#WARNING: there was a small prior parameterization error in the xml files, lca.branch should be a U[0,45] instead of [0,50]
 #TODO check units of constant.popsize
 
 #Simulation parameters that are fixed for all replicates. WARNING: HARDCODED
-fixedArguments=c("errorModel.deltaOffset"=0.05,"errorModel.etaOffset"=0.93,"constant.popSize"=5,"luca_branch"=13.34)
+fixedArguments=c("errorModel.deltaOffset"=0.05,"errorModel.etaOffset"=0.93,"constant.popSize"=5,"lca.branch"=13.34)
 #Variable simulation parameters: Parsed from filename. WARNING: HARDCODED
 simulationArguments=as.numeric(regmatches(files[1],regexec('sim_([^_]+)_([^_]+)_([^_]+)_([^_]+)_([^_]+)_([^_]+)_([^_]+)cells.trees',files[1]))[[1]][-1])
 names(simulationArguments)=c("alignment.stemCells","flipflop.lambda","flipflop.mu","flipflop.gamma","errorModel.kappaScale","nleaves","model.alignment.stemCells")
@@ -616,11 +616,13 @@ trueTreeFile=paste0(dirname(baseDir),"/data/","test_",simulationArguments["nleav
 #Parsing input traces
 #####
 #Constant parameters that should be eliminated from the traces. WARNING: HARDCODED.
-constantParams=c("luca_height","alignment.stemCells","clock.rate","treeModel.rootHeight") #treeModel.rootHeight is not constant, but it is a linear transformation of luca_branch
+constantParams=c("lca.height","alignment.stemCells","clock.rate","treeModel.rootHeight") #treeModel.rootHeight is not constant, but it is a linear transformation of lca.branch
 ##TODO TEST IF THE FILES EXIST, OR OTHERWISE TERMINATE
 sink('/dev/null') #shut up!
 chains=invisible(lapply(files,FUN=function(x,constantParams){
   chain=load.trees(x,format="BEAST",logfile = gsub(x,pattern = ".trees",replacement = ".log"));
+  # Normalize LCA column names from older PHYFUM traces.
+  names(chain$ptable)=sub("^luca[_.](height|branch)$", "lca.\\1", names(chain$ptable))
   chain$ptable=chain$ptable[,!names(chain$ptable)%in%constantParams];
   chain}
   ,constantParams=constantParams))
