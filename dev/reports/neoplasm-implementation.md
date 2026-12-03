@@ -173,6 +173,14 @@ be the timing model's derived Parameters. The XML parser supplies these
 automatically and rejects heightRules, cenancestorHeight or cenancestorBranch
 in a neoplasm likelihood.
 
+At `lca.fraction=0`, the LCA and MRCA coincide. The stem now uses an exact
+identity transition, so their likelihood partials agree state by state.
+Previously, the eigendecomposition could round an off-diagonal entry below
+zero and the probability floor would introduce a spurious transition.
+At `lca.fraction=1`, the founder already uses an exact identity transition.
+Its origin weights pass directly to the clonal states, and the niche evolves
+for the full origin-to-MRCA interval.
+
 The frequency XML parser requires neoplasmTiming and rejects direct
 originHeight, cenancestorHeight and elapsedTime inputs, including without
 strict XML checking. An explicit originHeight belongs inside neoplasmTiming.

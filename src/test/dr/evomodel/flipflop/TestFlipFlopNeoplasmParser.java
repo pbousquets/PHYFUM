@@ -360,6 +360,7 @@ public class TestFlipFlopNeoplasmParser extends TestCase {
             }
             if (fractionMode) {
                 dr.evomodel.tree.NeoplasmTimingModel timing = frequencies(parser).getTimingModel();
+                assertFractionEndpoints(likelihood, timing, substitution);
                 likelihood.storeModelState();
                 new dr.evomodel.operators.NeoplasmTreeScaleOperator(timing, 0.8, 1,
                         dr.inference.operators.CoercionMode.COERCION_OFF).propose(1.1);
@@ -399,6 +400,42 @@ public class TestFlipFlopNeoplasmParser extends TestCase {
             assertEquals(original, likelihood.getLogLikelihood(), 1e-12);
 
         }
+    }
+
+    private void assertFractionEndpoints(CenancestorTreeLikelihood likelihood,
+            dr.evomodel.tree.NeoplasmTimingModel timing, FlipFlopModel substitution) {
+        double original = likelihood.getLogLikelihood();
+        Parameter q = timing.getFractionParameter();
+
+        // At q=1 the founder is at the origin. Propagate the known 50:50 U/M
+        // mixture down the entire niche stem and combine it with the crown.
+        likelihood.storeModelState();
+        q.setParameterValue(0, 1.0);
+        double actual = likelihood.getLogLikelihood();
+        double[] crown = likelihood.getRootPartials();
+        int states = substitution.getDataType().getStateCount();
+        double[] transition = new double[states * states];
+        substitution.getTransitionProbabilities(timing.getGap(), transition);
+        double probability = 0;
+        for (int i = 0; i < states; i++) {
+            double weight = 0.5 * (transition[i] + transition[(states - 1) * states + i]);
+            probability += weight * crown[i];
+        }
+        assertEquals("Zero founder duration", Math.log(probability), actual, 1e-12);
+        likelihood.restoreModelState();
+        assertEquals(original, likelihood.getLogLikelihood(), 0.0);
+
+        // At q=0 the LCA and MRCA coincide, so every partial must match exactly.
+        likelihood.storeModelState();
+        q.setParameterValue(0, 0.0);
+        assertTrue(Double.isFinite(likelihood.getLogLikelihood()));
+        crown = likelihood.getRootPartials();
+        double[] lca = likelihood.getCenancestorPartials();
+        for (int i = 0; i < crown.length; i++) {
+            assertEquals("Zero stem partial " + i, crown[i], lca[i], 0.0);
+        }
+        likelihood.restoreModelState();
+        assertEquals(original, likelihood.getLogLikelihood(), 0.0);
     }
 
     private void assertLikelihoodMatchesPartials(String stage, CenancestorTreeLikelihood likelihood,

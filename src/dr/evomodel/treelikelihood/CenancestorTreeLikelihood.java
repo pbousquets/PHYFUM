@@ -48,6 +48,7 @@ import dr.evomodel.branchratemodel.CenancestorBranchRateModel;
 import dr.evomodelxml.treelikelihood.CenancestorTreeLikelihoodParser;
 import dr.evomodel.branchratemodel.DefaultCenancestorBranchRateModel;
 
+import java.util.Arrays;
 import java.util.logging.Logger;
 
 /**
@@ -727,7 +728,16 @@ public class CenancestorTreeLikelihood extends AbstractTreeLikelihood {
             for (int i = 0; i < categoryCount; i++)
             {
                 double branchLength = siteModel.getRateForCategory(i) * branchTime;
-                siteModel.getSubstitutionModel().getTransitionProbabilities(branchLength, probabilities);
+                if (branchLength == 0.0) {
+                    // At the MRCA the stem transition is exactly I. Eigen roundoff
+                    // followed by probability flooring can otherwise mix distinct states.
+                    Arrays.fill(probabilities, 0.0);
+                    for (int state = 0; state < stateCount; state++) {
+                        probabilities[state * stateCount + state] = 1.0;
+                    }
+                } else {
+                    siteModel.getSubstitutionModel().getTransitionProbabilities(branchLength, probabilities);
+                }
                 cenancestorlikelihoodCore.setNodeMatrix(nodeNum, i, probabilities);
 
             }
