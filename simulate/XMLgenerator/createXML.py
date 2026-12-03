@@ -285,10 +285,6 @@ class createXML:
                             with self.tag("halfNormalPrior", mean="0.0", stdev="0.05"):
                                 self.doc.stag("parameter", idref=f"flipflop.{rate}")
 
-                        if mle:
-                            with self.tag("gammaPrior", shape="2.0", scale="3.0", offset="1.0"):
-                                self.doc.stag("parameter", idref="alignment.stemCells")
-
                         self.newSection("Demography", addNewline=False)
                         if mle:
                             with self.tag("logNormalPrior", mean="100", stdev="2.148", meanInRealSpace="true"):

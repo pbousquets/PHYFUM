@@ -354,7 +354,9 @@ unless operators and priors for them are added manually.
 Neoplasm output includes shared timing, the reflected and uniform fraction
 moves, joint tree/stem scaling, and logs for `q`, `C`, `B`, `A` and `R`.
 Timing is included once in the prior, which is also referenced by the MLE
-configuration. Neoplasm options require `--neoplasm`; combining it with
+configuration. The generator treats stem-cell count `S` as fixed input and
+adds no prior on it, including with `--mle`, in either model mode.
+Neoplasm options require `--neoplasm`; combining it with
 `--mrca-sampling` is rejected because that option assumes a fixed LCA.
 
 The corresponding Python API is
