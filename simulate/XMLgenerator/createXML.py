@@ -1,4 +1,5 @@
 import re
+import math
 from typing import List
 
 from yattag import Doc
@@ -12,9 +13,35 @@ class createXML:
     This class builds the actual XML file
     """
 
-    def __init__(self, age: float, stemCells: int = 3, delta: float = 0.2, eta: float = 0.7, kappa: float = 50, mu: float = 0.1, gamma: float = 0.1, Lambda: float = 1, popSize = 1, normalize=False, four_rates: bool = False, nu: float = None, zeta: float = None, mrca_sampling: bool = False) -> None:
+    def __init__(self, age: float, stemCells: int = 3, delta: float = 0.2,
+                 eta: float = 0.7, kappa: float = 50, mu: float = 0.1,
+                 gamma: float = 0.1, Lambda: float = 1, popSize=1, normalize=False,
+                 four_rates: bool = False, nu: float = None, zeta: float = None,
+                 mrca_sampling: bool = False, neoplasm: bool = False,
+                 lca_fraction: float = None, prior_coordinate: str = None,
+                 origin_frequencies=None) -> None:
         if not four_rates and (nu is not None or zeta is not None):
             raise ValueError("nu and zeta require four_rates=True")
+        if not neoplasm and any(value is not None for value in
+                                (lca_fraction, prior_coordinate, origin_frequencies)):
+            raise ValueError("lca_fraction, prior_coordinate and origin_frequencies require neoplasm=True")
+        if neoplasm and mrca_sampling:
+            raise ValueError("neoplasm and mrca_sampling cannot be combined: the reflected MRCA move requires a fixed LCA")
+        self.neoplasm = neoplasm
+        self.lcaFraction = 0.5 if lca_fraction is None else lca_fraction
+        self.priorCoordinate = "height" if prior_coordinate is None else prior_coordinate
+        self.originFrequencies = tuple((0.5, 0, 0.5) if origin_frequencies is None else origin_frequencies)
+        if neoplasm:
+            if not math.isfinite(age) or age <= 0 or age * 0.5 == 0:
+                raise ValueError("Neoplasm age must be finite and positive with a representable starting root height")
+            if not math.isfinite(self.lcaFraction) or not 0 <= self.lcaFraction <= 1:
+                raise ValueError("lca_fraction must be finite and between 0 and 1")
+            if self.priorCoordinate not in ("height", "branch", "fraction"):
+                raise ValueError("prior_coordinate must be height, branch or fraction")
+            if (len(self.originFrequencies) != 3
+                    or any(not math.isfinite(v) or v < 0 for v in self.originFrequencies)
+                    or not math.isclose(sum(self.originFrequencies), 1.0, abs_tol=1e-8)):
+                raise ValueError("origin_frequencies must contain three finite nonnegative values summing to one")
         self.age = age
         self.mrcaSampling = mrca_sampling
         self.lucaBranch = 1 if age > 1 else age * 0.1
@@ -90,13 +117,16 @@ class createXML:
                     self.doc.stag("parameter", id="constant.popSize", value=f"{self.popSize}", lower="0.0")
 
             self.newSection("Generate a random starting tree under the coalescent process")
-            with self.tag("coalescentSimulator", id="startingTree"):
+            # All generated samples have the same age. Rescale the random starting
+            # tree below the origin so neoplasm timing is valid even for young samples.
+            starting_attributes = {"height": str(self.age * 0.5)} if self.neoplasm else {}
+            with self.tag("coalescentSimulator", id="startingTree", **starting_attributes):
                 self.doc.stag("taxa", idref="taxa")
                 self.doc.stag("constantSize", idref="constant")
 
             self.newSection("Generate a tree model")
             with self.tag("treeModel", id="treeModel"):
-                self.doc.stag("coalescentTree", idref="startingTree")
+                self.doc.stag("coalescentSimulator" if self.neoplasm else "coalescentTree", idref="startingTree")
                 with self.tag("rootHeight"):
                     self.doc.stag("parameter", id="treeModel.rootHeight")
                 with self.tag("nodeHeights", internalNodes="true"):
@@ -118,7 +148,7 @@ class createXML:
 
             self.newSection("The substitution model")
             with self.tag("flipflopModel", id="flipflopSubstitutionModel", normalize=self.normalize):
-                self.doc.stag("alignment", idref="alignment")
+                self.doc.stag("afalignment" if self.neoplasm else "alignment", idref="alignment")
                 with self.tag("stemCells"):
                     self.doc.stag("parameter", idref="alignment.stemCells")
                 with self.tag("mu"):
@@ -137,22 +167,28 @@ class createXML:
                     self.doc.stag("flipflopModel", idref="flipflopSubstitutionModel")
 
             self.newSection("The cenancestor frequency")
-            with self.tag("flipflopCenancestorFrequency", id="cenancestorFrequencyModel", methylatedProportion="0.5"):
-                self.doc.stag("alignment", idref="alignment")
-                with self.tag("frequencies"):
-                    self.doc.stag("parameter", id="cenancestor.frequencies", value="1")
+            if self.neoplasm:
+                self.addNeoplasmFrequency()
+            else:
+                with self.tag("flipflopCenancestorFrequency", id="cenancestorFrequencyModel", methylatedProportion="0.5"):
+                    self.doc.stag("alignment", idref="alignment")
+                    with self.tag("frequencies"):
+                        self.doc.stag("parameter", id="cenancestor.frequencies", value="1")
 
             self.newSection("The cenancestor treelikelihood")
-            with self.tag("cenancestorTreeLikelihood", id="treeLikelihood", useAmbiguities="false", heightRules="true"):
-                self.doc.stag("alignment", idref="alignment")
+            timing_attributes = {} if self.neoplasm else {"heightRules": "true"}
+            with self.tag("cenancestorTreeLikelihood", id="treeLikelihood", useAmbiguities="false", **timing_attributes):
+                self.doc.stag("afalignment" if self.neoplasm else "alignment", idref="alignment")
                 self.doc.stag("treeModel", idref="treeModel")
                 self.doc.stag("siteModel", idref="siteModel")
-                self.doc.stag("cenancestorFrequency", idref="cenancestorFrequencyModel")
-                self.doc.stag("tipStatesModel ", idref="errorModel")
-                with self.tag("cenancestorHeight"):
-                    self.doc.stag("parameter", id="luca_height", value=f"{self.age}")
-                with self.tag("cenancestorBranch"):
-                    self.doc.stag("parameter", id="luca_branch", value=f"{self.lucaBranch}", upper=f"{self.age}", lower="0.0")
+                self.doc.stag("flipflopNeoplasmCenancestorFrequency" if self.neoplasm else "cenancestorFrequency",
+                              idref="cenancestorFrequencyModel")
+                self.doc.stag("AFsequenceErrorModel" if self.neoplasm else "tipStatesModel ", idref="errorModel")
+                if not self.neoplasm:
+                    with self.tag("cenancestorHeight"):
+                        self.doc.stag("parameter", id="luca_height", value=f"{self.age}")
+                    with self.tag("cenancestorBranch"):
+                        self.doc.stag("parameter", id="luca_branch", value=f"{self.lucaBranch}", upper=f"{self.age}", lower="0.0")
                 self.doc.stag("strictClockCenancestorBranchRates", idref="branchRates")
 
             self.newSection("Set the operators")
@@ -185,17 +221,27 @@ class createXML:
                 with self.tag("scaleOperator", scaleFactor="0.2", weight="3.0"):
                     self.doc.stag("parameter", idref="constant.popSize")
 
+                if self.neoplasm:
+                    self.newSection("LCA allocation and joint tree/stem scaling", addNewline=False)
+                    with self.tag("randomWalkOperator", windowSize="0.15", weight="5",
+                                  boundaryCondition="reflecting", autoOptimize="false"):
+                        self.doc.stag("parameter", idref="lca.fraction")
+                    with self.tag("uniformOperator", weight="1"):
+                        self.doc.stag("parameter", idref="lca.fraction")
+                    with self.tag("neoplasmTreeScale", scaleFactor="0.8", weight="3"):
+                        self.doc.stag("neoplasmTiming", idref="neoplasm.timing")
+
                 ## Tree
                 self.newSection("Tree", addNewline=False)
                 with self.tag("subtreeSlide", size="2.5", gaussian="true", weight="15.0"):
                     self.newSection("2.5 years. They will be automatically optimized by BEAST though", addNewline=False)
-                    self.doc.stag("parameter", idref="treeModel")
+                    self.doc.stag("treeModel" if self.neoplasm else "parameter", idref="treeModel")
                 with self.tag("narrowExchange", weight="15.0"):
-                    self.doc.stag("parameter", idref="treeModel")
+                    self.doc.stag("treeModel" if self.neoplasm else "parameter", idref="treeModel")
                 with self.tag("wideExchange", weight="3.0"):
-                    self.doc.stag("parameter", idref="treeModel")
+                    self.doc.stag("treeModel" if self.neoplasm else "parameter", idref="treeModel")
                 with self.tag("wilsonBalding", weight="3.0"):
-                    self.doc.stag("parameter", idref="treeModel")
+                    self.doc.stag("treeModel" if self.neoplasm else "parameter", idref="treeModel")
                 with self.tag("scaleOperator", scaleFactor="0.25", weight="3.0"):
                     self.doc.stag("parameter", idref="treeModel.rootHeight")
                 if self.mrcaSampling:
@@ -258,9 +304,20 @@ class createXML:
                         self.newSection("Tree", addNewline=False)
                         self.doc.stag("coalescentLikelihood", idref="coalescent")
 
-                        self.newSection("Cenancestor Prior on the height, since it is easier to have a meaningful prior on it (time of the initial development of the BE fragment)", addNewline=False)
-                        with self.tag("uniformPrior", lower="0.0", upper=f"{self.age}"):
-                            self.doc.stag("parameter", idref="luca_branch")
+                        if self.neoplasm:
+                            self.newSection("Timing support and coordinate Jacobian, counted once", addNewline=False)
+                            self.doc.stag("neoplasmTiming", idref="neoplasm.timing")
+                            # Broad placeholder prior in the explicitly selected coordinate.
+                            target = {"height": "luca_height", "branch": "luca_branch",
+                                      "fraction": "lca.fraction"}[self.priorCoordinate]
+                            upper = 1.0 if self.priorCoordinate == "fraction" else self.age
+                            with self.tag("uniformPrior", lower="0.0", upper=str(upper)):
+                                self.doc.stag("parameter" if self.priorCoordinate == "fraction"
+                                              else "neoplasmTimingParameter", idref=target)
+                        else:
+                            self.newSection("Cenancestor Prior on the height, since it is easier to have a meaningful prior on it (time of the initial development of the BE fragment)", addNewline=False)
+                            with self.tag("uniformPrior", lower="0.0", upper=f"{self.age}"):
+                                self.doc.stag("parameter", idref="luca_branch")
 
                     with self.tag("likelihood", id="likelihood"):
                         self.doc.stag("cenancestorTreeLikelihood", idref="treeLikelihood")
@@ -291,8 +348,11 @@ class createXML:
                         self.doc.stag("parameter", idref=f"flipflop.{rate}")
                     self.doc.stag("parameter", idref="alignment.stemCells")
                     self.doc.stag("parameter", idref="treeModel.rootHeight")
-                    self.doc.stag("parameter", idref="luca_height")
-                    self.doc.stag("parameter", idref="luca_branch")
+                    self.doc.stag("neoplasmTimingParameter" if self.neoplasm else "parameter", idref="luca_height")
+                    self.doc.stag("neoplasmTimingParameter" if self.neoplasm else "parameter", idref="luca_branch")
+                    if self.neoplasm:
+                        self.doc.stag("parameter", idref="lca.fraction")
+                        self.doc.stag("neoplasmTimingParameter", idref="founder.duration")
                     self.doc.stag("parameter", idref="constant.popSize")
                     self.doc.stag("parameter", idref="clock.rate")
                     self.doc.stag("coalescentLikelihood", idref="coalescent")
@@ -335,6 +395,28 @@ class createXML:
                     self.newSection('"MLE" estimation using the harmonic mean estimator')
                     with self.tag("harmonicMeanAnalysis", fileName=f"{output}.log"):
                         self.doc.stag("likelihoodColumn", name="likelihood")
+
+    def addNeoplasmFrequency(self) -> None:
+        """Use one timing model for founder evolution, likelihood, priors and logs."""
+        with self.tag("neoplasmTiming", id="neoplasm.timing", priorCoordinate=self.priorCoordinate):
+            self.doc.stag("treeModel", idref="treeModel")
+            self.doc.stag("afalignment", idref="alignment")  # Infer the fixed origin from sample ages.
+            with self.tag("lcaFraction"):
+                self.doc.stag("parameter", id="lca.fraction", value=str(self.lcaFraction), lower="0", upper="1")
+        for identifier, quantity in (("luca_height", "height"), ("luca_branch", "branch"),
+                                     ("founder.duration", "duration")):
+            with self.tag("neoplasmTimingParameter", id=identifier, quantity=quantity):
+                self.doc.stag("neoplasmTiming", idref="neoplasm.timing")
+        with self.tag("flipflopNeoplasmCenancestorFrequency", id="cenancestorFrequencyModel"):
+            self.doc.stag("afalignment", idref="alignment")
+            self.doc.stag("neoplasmTiming", idref="neoplasm.timing")
+            with self.tag("frequencies"):
+                self.doc.stag("parameter", id="origin.frequencies",
+                              value=" ".join(str(value) for value in self.originFrequencies))
+            # Sharing rate Parameters couples founder and niche evolution.
+            for rate in ["mu", "gamma"] + list(self.extraRates):
+                with self.tag(rate):
+                    self.doc.stag("parameter", idref=f"flipflop.{rate}")
 
     def newSection(self, text: str, addNewline: str = True) -> None:
         init = "\n" if addNewline else ""

@@ -315,8 +315,54 @@ The fixed origin therefore requires recalculating founder frequencies.
 
 examples/release/flipflop/sim1Neoplasm.xml is the complete runnable example.
 It uses the sim1Absolute data, 10,000 steps, and logs q, C, B, A and R.
-The XML generator supports regular three- and four-rate models, but does not
-generate neoplasm timing configurations.
+The XML generator supports neoplasm configurations through both
+`simulate/XMLgenerator/methylationBetas2xml.py` and the `createXML` Python API.
+
+### Generating an analysis
+
+From PHYFUM, with the generator's `click`, `pandas` and `yattag` dependencies:
+
+```bash
+python3 simulate/XMLgenerator/methylationBetas2xml.py \
+  --input samples.csv --age 45 --neoplasm --output analysisNeoplasm
+```
+
+Add `--four-rates` to estimate independent `nu` and `zeta`, optionally setting
+their initial values with `--nu` and `--zeta`. The founder phase references
+the same rate parameters as the niche model, including the independent rates
+and their operators and priors when enabled.
+
+| Option | Default with `--neoplasm` | Meaning |
+| --- | --- | --- |
+| `--lca-fraction` | `0.5` | Initial `q`, between 0 and 1; it is subsequently sampled. |
+| `--origin-frequencies U H M` | `0.5 0 0.5` | Three finite nonnegative origin probabilities summing to one. |
+| `--prior-coordinate` | `height` | `height`, `branch` or `fraction`; selects both the uniform prior target and its timing Jacobian. |
+
+The generator sets all sample ages to `--age`, so origin inference gives that
+same fixed height. It rescales the random coalescent starting tree to root
+height `age/2`, guaranteeing a starting root below the origin for these
+contemporaneous samples. This is an initialization choice, not a constraint
+on the sampled root. The age must be finite and positive.
+
+The generated prior is a broad `Uniform(0,age)` on LCA height by default.
+`branch` instead places that prior on the LCA-MRCA stem; `fraction` uses
+`Uniform(0,1)` on `q`. The coordinate choice changes the prior interpretation
+as described above. Replace the placeholder density in the XML when using
+more specific biological information. Origin frequencies are fixed inputs
+unless operators and priors for them are added manually.
+
+Neoplasm output includes shared timing, the reflected and uniform fraction
+moves, joint tree/stem scaling, and logs for `q`, `C`, `B`, `A` and `R`.
+Timing is included once in the prior, which is also referenced by the MLE
+configuration. Neoplasm options require `--neoplasm`; combining it with
+`--mrca-sampling` is rejected because that option assumes a fixed LCA.
+
+The corresponding Python API is
+`createXML(age=45, neoplasm=True, lca_fraction=0.5, prior_coordinate="height",
+origin_frequencies=(0.5, 0, 0.5))`. It also accepts `four_rates=True` and
+optional `nu`/`zeta`. Omitting `neoplasm` generates regular PHYFUM XML.
+
+### Configuring the XML directly
 
 The following fragments assume the named alignment, tree and rates exist.
 Use the defining element's name for idref entries with strict XML parsing.
@@ -455,6 +501,27 @@ The implementation's validation uses:
 ```bash
 JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-18.0.1.1.jdk/Contents/Home ant compile-all junit_flipflop
 ```
+
+The generator test command is:
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover \
+  -s simulate/XMLgenerator -p 'test_*.py' -v
+```
+
+All 23 generator/converter tests pass, including five neoplasm tests covering
+both rate modes, all prior coordinates, timing and operator wiring, strict
+idref tag compatibility, origin-frequency overrides, fraction endpoints,
+MLE prior references, CLI options and invalid-input rejection. Regular-model
+output also matches the established generator output byte for byte for the
+checked tied/four-rate, reflected-root and MLE combinations.
+
+Three CLI-generated analyses complete 100 steps with strict BEAST parsing,
+covering each prior coordinate and both tied and independent rates. The
+fraction-prior run uses age 0.1 to check valid initialization below a young
+origin. All logged posterior values are finite, and sampled heights and
+durations obey the timing identities and support constraints. These are
+execution checks, not convergence assessments.
 
 All 48 FlipFlop tests pass across eleven suites with JDK 18. Inspect JUnit
 results as well as Ant's status, because the target can report build success
