@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+import warnings
 
 from Bio import Phylo
 from click.testing import CliRunner
@@ -108,13 +109,13 @@ class BackendTests(unittest.TestCase):
 
 class CliTests(unittest.TestCase):
     def test_generated_stem_reserves_founder_time_within_fixed_total_age(self):
-        with tempfile.TemporaryDirectory() as directory:
-            with self.assertWarnsRegex(UserWarning, "single-cell"):
-                result = CliRunner().invoke(simulator.main, [
-                    "--random_tree", "--samples", "4", "--time", "10", "--origin_to_lca", "3.5",
-                    "--nSites", "12", "--seed", "0", "--directory", directory,
-                    "--output", "founder", "--no_tree",
-                ])
+        with tempfile.TemporaryDirectory() as directory, warnings.catch_warnings():
+            warnings.filterwarnings("error", message=r".*single-cell evolution", category=UserWarning)
+            result = CliRunner().invoke(simulator.main, [
+                "--random_tree", "--samples", "4", "--time", "10", "--origin_to_lca", "3.5",
+                "--nSites", "12", "--seed", "0", "--directory", directory,
+                "--output", "founder", "--no_tree",
+            ])
             self.assertEqual(result.exit_code, 0, result.output or repr(result.exception))
             output = Path(directory) / "founder"
             metadata = json.loads((output / "founderParameters.json").read_text())

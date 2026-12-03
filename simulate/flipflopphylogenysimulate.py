@@ -435,6 +435,7 @@ def simulate_beta(
     origin_to_lca=0.0,
     nu=None,
     zeta=None,
+    warn_on_founder_split=True,
 ):
     """
     Simulate fCpG beta values on a tree.
@@ -464,6 +465,8 @@ def simulate_beta(
     origin_to_lca : float
         Years at the start of the root branch spent as a single founder cell.
         At the LCA its state is copied into all S niche cells.
+    warn_on_founder_split : bool
+        Warn when a supplied root branch is split into founder and crypt phases.
     """
     validate_tree(tree, origin_to_lca)
     if rng is None:
@@ -479,12 +482,13 @@ def simulate_beta(
     lca_to_mrca = tree.root.branch_length - origin_to_lca
     founder_probabilities = np.array([0.5, 0.0, 0.5])  # U, H, M at the origin
     if origin_to_lca > 0:
-        warnings.warn(
-            f"Using the first {origin_to_lca:g} years of the {tree.root.branch_length:g}-year "
-            "root branch for single-cell evolution without crypt fission. "
-            f"The remaining {lca_to_mrca:g} years use the crypt model.",
-            stacklevel=2,
-        )
+        if warn_on_founder_split:
+            warnings.warn(
+                f"Using the first {origin_to_lca:g} years of the {tree.root.branch_length:g}-year "
+                "root branch for single-cell evolution without crypt fission. "
+                f"The remaining {lca_to_mrca:g} years use the crypt model.",
+                stacklevel=2,
+            )
         founder_matrix = generate_rate_matrix(1, 0.0, mu, gamma, nu=nu, zeta=zeta)
         founder_probabilities = linalg.expm(founder_matrix * origin_to_lca) @ founder_probabilities
 
@@ -695,6 +699,7 @@ def simulate_fcpgs(
         origin_to_lca=origin_to_lca,
         nu=nu,
         zeta=zeta,
+        warn_on_founder_split=not random_tree,
     )
 
     # Save imported trees too, with their labels and explicit stem intact.

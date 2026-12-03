@@ -90,11 +90,12 @@ python simulate/flipflopphylogenysimulate.py \
 
 Python callers can pass `origin_to_lca`, `nu`, and `zeta` as keywords to
 `simulate_fcpgs` or `simulate_beta` in
-`simulate/flipflopphylogenysimulate.py`. The simulator warns with both
-phase durations when `origin_to_lca` is positive.
+`simulate/flipflopphylogenysimulate.py`. For a supplied tree, the simulator
+warns with both phase durations when `origin_to_lca` is positive.
 
 The output directory contains the Newick tree, noisy tip beta CSV,
-parameters JSON, and diagnostic PDFs. The JSON records the seed, all four
+parameters JSON, and diagnostic PDFs. The Conda environment includes
+`fastcluster` for the diagnostic clustermap. The JSON records the seed, all four
 realized switching rates, and the phase durations as `origin_to_lca` and
 `lca_to_mrca_years`. Supply the recorded `origin_to_lca` and model settings
 when replaying the saved Newick, which encodes the full stem as a single
