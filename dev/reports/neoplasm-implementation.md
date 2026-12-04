@@ -364,6 +364,11 @@ moves, joint tree/stem scaling, and logs for `q`, `C`, `B`, `A` and `R`.
 Timing is included once in the prior, which is also referenced by the MLE
 configuration. The generator treats stem-cell count `S` as fixed input and
 adds no prior on it, including with `--mle`, in either model mode.
+The generator assigns weight 1.125 to each error-model scale operator and
+1.5 to the rate/tree up-down operator in both modes. In neoplasm mode, the
+local and global LCA fraction moves have weights 2.5 and 0.5, respectively,
+and the joint tree/stem scale move has weight 1.5.
+
 Neoplasm options require `--neoplasm`; combining it with
 `--mrca-sampling` is rejected because that option assumes a fixed LCA.
 

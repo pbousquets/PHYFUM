@@ -192,11 +192,11 @@ class createXML:
 
                 ## error model
                 self.newSection("Error model", addNewline=False)
-                with self.tag("scaleOperator", scaleFactor="0.9", weight="0.75"):
+                with self.tag("scaleOperator", scaleFactor="0.9", weight="1.125"):
                     self.doc.stag("parameter", idref="errorModel.deltaOffset")
-                with self.tag("scaleOperator", scaleFactor="0.9", weight="0.75"):
+                with self.tag("scaleOperator", scaleFactor="0.9", weight="1.125"):
                     self.doc.stag("parameter", idref="errorModel.etaOffset")
-                with self.tag("scaleOperator", scaleFactor="0.9", weight="0.75"):
+                with self.tag("scaleOperator", scaleFactor="0.9", weight="1.125"):
                     self.doc.stag("parameter", idref="errorModel.kappaScale")
 
                 ## flipflop model
@@ -219,12 +219,12 @@ class createXML:
 
                 if self.neoplasm:
                     self.newSection("LCA allocation and joint tree/stem scaling", addNewline=False)
-                    with self.tag("randomWalkOperator", windowSize="0.15", weight="5",
+                    with self.tag("randomWalkOperator", windowSize="0.15", weight="2.5",
                                   boundaryCondition="reflecting", autoOptimize="false"):
                         self.doc.stag("parameter", idref="lca.fraction")
-                    with self.tag("uniformOperator", weight="1"):
+                    with self.tag("uniformOperator", weight="0.5"):
                         self.doc.stag("parameter", idref="lca.fraction")
-                    with self.tag("neoplasmTreeScale", scaleFactor="0.8", weight="3"):
+                    with self.tag("neoplasmTreeScale", scaleFactor="0.8", weight="1.5"):
                         self.doc.stag("neoplasmTiming", idref="neoplasm.timing")
 
                 ## Tree
@@ -248,7 +248,7 @@ class createXML:
                         self.doc.stag("parameter", idref="treeModel.rootHeight")
                 with self.tag("uniformOperator", weight="30.0"):
                     self.doc.stag("parameter", idref="treeModel.internalNodeHeights")
-                with self.tag("upDownOperator", scaleFactor="0.25", weight="3.0"):
+                with self.tag("upDownOperator", scaleFactor="0.25", weight="1.5"):
                     with self.tag("up"):
                         self.doc.stag("parameter", idref="flipflop.mu")
                         self.doc.stag("parameter", idref="flipflop.gamma")
