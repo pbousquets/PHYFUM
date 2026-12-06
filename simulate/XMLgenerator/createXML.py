@@ -19,7 +19,7 @@ class createXML:
                  four_rates: bool = False, nu: float = None, zeta: float = None,
                  mrca_sampling: bool = False, neoplasm: bool = False,
                  lca_fraction: float = None, prior_coordinate: str = None,
-                 origin_frequencies=None) -> None:
+                 origin_frequencies=None, sample_ages=None) -> None:
         if not four_rates and (nu is not None or zeta is not None):
             raise ValueError("nu and zeta require four_rates=True")
         if not neoplasm and any(value is not None for value in
@@ -31,9 +31,22 @@ class createXML:
         self.lcaFraction = 0.5 if lca_fraction is None else lca_fraction
         self.priorCoordinate = "height" if prior_coordinate is None else prior_coordinate
         self.originFrequencies = tuple((0.5, 0, 0.5) if origin_frequencies is None else origin_frequencies)
+        self.sampleAges = sample_ages
+        self.startingRootHeight = None
+        if sample_ages is not None:
+            age = max(sample_ages.values())
+            youngest_age = min(sample_ages.values())
+            # Heights are measured back from the most recent sample (the maximum age).
+            # Start halfway between the oldest tip height and the origin.
+            oldest_tip_height = age - youngest_age
+            self.startingRootHeight = age - youngest_age * 0.5
+            if not oldest_tip_height < self.startingRootHeight < age:
+                raise ValueError("Sample ages must leave room for a starting root height between the oldest tip and the origin.")
         if neoplasm:
             if not math.isfinite(age) or age <= 0 or age * 0.5 == 0:
                 raise ValueError("Neoplasm age must be finite and positive with a representable starting root height")
+            if self.startingRootHeight is None:
+                self.startingRootHeight = age * 0.5
             if not math.isfinite(self.lcaFraction) or not 0 <= self.lcaFraction <= 1:
                 raise ValueError("lca_fraction must be finite and between 0 and 1")
             if self.priorCoordinate not in ("height", "branch", "fraction"):
@@ -88,7 +101,8 @@ class createXML:
                 self.doc.attr(id="taxa")
                 for name in self.names:
                     with self.tag("taxon", id=f"{name}"):
-                        self.doc.stag("date", value=f"{self.age}", direction="forwards", units="years")
+                        age = self.age if self.sampleAges is None else self.sampleAges[name]
+                        self.doc.stag("date", value=f"{age}", direction="forwards", units="years")
 
             self.newSection("The list of sequences to be analysed")
             with self.tag("afalignment", id="alignment"):
@@ -117,9 +131,7 @@ class createXML:
                     self.doc.stag("parameter", id="constant.popSize", value=f"{self.popSize}", lower="0.0")
 
             self.newSection("Generate a random starting tree under the coalescent process")
-            # All generated samples have the same age. Rescale the random starting
-            # tree below the origin so neoplasm timing is valid even for young samples.
-            starting_attributes = {"height": str(self.age * 0.5)} if self.neoplasm else {}
+            starting_attributes = {"height": str(self.startingRootHeight)} if self.startingRootHeight is not None else {}
             with self.tag("coalescentSimulator", id="startingTree", **starting_attributes):
                 self.doc.stag("taxa", idref="taxa")
                 self.doc.stag("constantSize", idref="constant")

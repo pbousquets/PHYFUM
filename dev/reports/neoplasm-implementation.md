@@ -346,11 +346,23 @@ and their operators and priors when enabled.
 | `--origin-frequencies U H M` | `0.5 0 0.5` | Three finite nonnegative origin probabilities summing to one. |
 | `--prior-coordinate` | `height` | `height`, `branch` or `fraction`; selects both the uniform prior target and its timing Jacobian. |
 
-The generator sets all sample ages to `--age`, so origin inference gives that
-same fixed height. It rescales the random coalescent starting tree to root
-height `age/2`, guaranteeing a starting root below the origin for these
-contemporaneous samples. This is an initialization choice, not a constraint
-on the sampled root. The age must be finite and positive.
+With `--age`, all samples share a finite positive age and the neoplasm starting
+root height is half that age. For per-sample ages, use `--ages-file` in place of
+`--age`. This option also works for the regular model.
+
+```csv
+SampleName,Age
+sampleB,45.5
+sampleA,28
+```
+
+Give every beta sample a finite positive age in years and match its name
+exactly. Rows and named columns can appear in any order. Without a header, put
+the sample name and age in the first and second columns, respectively.
+Additional columns and samples outside the beta dataset are ignored. The
+maximum age among the beta samples sets the origin height for neoplasm or the
+fixed LCA height for the regular model. The starting root is halfway between
+that height and the oldest tip height on the tree.
 
 The generated prior is a broad `Uniform(0,age)` on LCA height by default.
 `branch` instead places that prior on the LCA-MRCA stem; `fraction` uses

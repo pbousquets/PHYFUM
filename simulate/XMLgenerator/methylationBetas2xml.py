@@ -1,8 +1,11 @@
+import csv
+from collections import OrderedDict
+from itertools import chain
+from math import ceil, floor, isfinite
+
 import click
 from createXML import createXML
 from readInputMethylation import readMethylation
-from collections import OrderedDict
-from math import ceil, floor
 
 """
 This script is intended to be used for the FlipFlop model. It can create the XML file needed to run the model in BEAST.
@@ -35,8 +38,51 @@ class CustomCommand(click.Command):
                 formatter.write_dl(opts_group)
 
 
+def read_sample_ages(age_file, sample_names):
+    """Read ages in years for the samples in the beta dataset."""
+    beta_names = set(sample_names)
+    ages = {}
+    rows = csv.reader(age_file, strict=True)
+    try:
+        first_row = next((row for row in rows if row), [])
+        if "SampleName" in first_row or "Age" in first_row:
+            if any(first_row.count(name) != 1 for name in ("SampleName", "Age")):
+                raise ValueError("The CSV header must have exactly one SampleName column and one Age column.")
+            name_column, age_column = first_row.index("SampleName"), first_row.index("Age")
+            records = rows
+        else:
+            # For a headerless file, the first two columns are sample name and age.
+            name_column, age_column = 0, 1
+            records = chain((first_row,), rows)
+        for row in records:
+            if not row:
+                continue
+            if len(row) <= name_column or not row[name_column].strip():
+                raise ValueError(f"Line {rows.line_num} must contain a sample name.")
+            name = row[name_column]
+            if name not in beta_names:
+                continue
+            if name in ages:
+                raise ValueError(f"Duplicate sample name {name!r} on line {rows.line_num}.")
+            raw_age = row[age_column] if age_column < len(row) else ""
+            try:
+                age = float(raw_age)
+            except ValueError:
+                age = float("nan")
+            if not isfinite(age) or age <= 0:
+                raise ValueError(f"Age for {name!r} on line {rows.line_num} must be a finite positive number of years.")
+            ages[name] = age
+        missing = sorted(beta_names - ages.keys())
+        if missing:
+            raise ValueError("Missing ages for beta samples " + ", ".join(map(repr, missing)) + ".")
+    except (csv.Error, ValueError) as error:
+        raise click.BadParameter(str(error), param_hint="--ages-file") from error
+    return ages
+
+
 @click.command(cls=CustomCommand)
-@click.option("--age", cls=CustomOption, required=True, help="Samples age in years", type=float, help_group="Inputs")
+@click.option("--age", cls=CustomOption, help="Shared sample age in years. Use either --age or --ages-file.", type=float, help_group="Inputs")
+@click.option("--ages-file", cls=CustomOption, help="Per-sample ages in years as a CSV. Use SampleName and Age headers, or sample name and age as the first two columns without a header.", type=click.File(encoding="utf-8-sig"), help_group="Inputs")
 @click.option("--input", cls=CustomOption, required=True, help="Methylation array beta values in CSV format", type=str, help_group="Inputs")
 @click.option("--stemCells", "stemCells", cls=CustomOption, default=3, help="Prior for the stemCells parameter", type=int, help_group="Priors")
 @click.option("--delta", cls=CustomOption, default=0.2, help="Prior for the delta parameter", type=float, help_group="Priors")
@@ -114,19 +160,27 @@ def main(
     lca_fraction: float = None,
     prior_coordinate: str = None,
     origin_frequencies=None,
+    ages_file=None,
 ) -> None:
+    if (age is None) == (ages_file is None):
+        raise click.UsageError("Specify exactly one of --age and --ages-file.")
     if not four_rates and (nu is not None or zeta is not None):
         raise click.UsageError("--nu and --zeta require --four-rates.")
-    # Validate model options before reading data or creating output files.
+    try:
+        myobj = readMethylation(input, precision, stripRownames, require_sample_names=ages_file is not None)
+    except ValueError as error:
+        raise click.BadParameter(str(error), param_hint="--input") from error
+    sample_ages = read_sample_ages(ages_file, myobj.sample_names) if ages_file is not None else None
+    # Validate model options before creating output files.
     try:
         XMLfile = createXML(age=age, stemCells=stemCells, delta=delta, eta=eta, kappa=kappa,
                             mu=mu, gamma=gamma, Lambda=Lambda, popSize=popSize,
                             four_rates=four_rates, nu=nu, zeta=zeta, mrca_sampling=mrca_sampling,
                             neoplasm=neoplasm, lca_fraction=lca_fraction,
-                            prior_coordinate=prior_coordinate, origin_frequencies=origin_frequencies)
+                            prior_coordinate=prior_coordinate, origin_frequencies=origin_frequencies,
+                            sample_ages=sample_ages)
     except ValueError as error:
         raise click.UsageError(str(error))
-    myobj = readMethylation(input, precision, stripRownames)
     myobj.parseSamples()
 
     if mle_ps or mle_ss or hme:

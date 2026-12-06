@@ -19,8 +19,14 @@ class readMethylation:
     Class representing the whole dataset
     """
 
-    def __init__(self, inputStr: str, precision: int, stripRownames: bool):
+    def __init__(self, inputStr: str, precision: int, stripRownames: bool, require_sample_names: bool = False):
         index_col = 0 if stripRownames else None
+        if require_sample_names:
+            # Inspect the original header before pandas fills blank names or renames duplicates.
+            header = pd.read_csv(inputStr, header=None, nrows=1, dtype=str, keep_default_na=False)
+            names = header.iloc[0].tolist()[int(stripRownames):]
+            if not names or any(not name.strip() for name in names) or len(names) != len(set(names)):
+                raise ValueError("Beta sample columns must have unique, nonempty names when using --ages-file.")
         self.input = pd.read_csv(inputStr, index_col=index_col)
         self.precision = precision
         self.samples: List[str] = []
