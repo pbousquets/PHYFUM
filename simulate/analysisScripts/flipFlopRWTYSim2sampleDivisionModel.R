@@ -694,7 +694,9 @@ divisionModelPosterior=rbind(divisionModelPosterior,divisionModelPooled)
 divisionModelPosterior[,posteriorProbability:=N/sum(N),by=chain]
 divisionModelPosterior[,model:=factor(model,levels=divisionModelNames)]
 divisionModelMAP=divisionModelPosterior[chain=="pooled" & N==max(divisionModelPooled$N)]
-write.csv(divisionModelPosterior,file.path(outDir,paste0(basename(outDir),"_divisionModel.csv")),row.names=F)
+divisionModelOutput=cbind(data.table(t(simulationArguments)),divisionModelPosterior)
+divisionModelOutputFileName=file.path(outDir,paste0(basename(outDir),"_divisionModel.csv"))
+write.csv(divisionModelOutput,file=divisionModelOutputFileName,quote=F,row.names=F)
 
 divisionModelPlot=ggplot(divisionModelPosterior[chain!="pooled"],aes(x=model,y=posteriorProbability,fill=chain)) +
   geom_col(position="dodge") +

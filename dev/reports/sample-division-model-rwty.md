@@ -23,10 +23,11 @@ PATH="/Applications/BEAST1.8/bin:$PATH" Rscript --vanilla \
 Find the outputs in `$study/analysis/$sim.3cells.divisionModelAveraged`.
 The `*_divisionModel.csv` file gives the retained draw counts and probabilities
 for identity, budding, fission, and split fission, by chain and pooled across
-chains. `plotsDivisionModel.pdf` plots the per-chain probabilities. The
-summary CSV records the pooled most probable model and its probability. Ties
-list all most probable models. In the example, fission accounts for all 9,000
-retained draws.
+chains. Its first 11 columns give the simulation ID in the same order as in the
+detailed and summary CSVs. `plotsDivisionModel.pdf` plots the per-chain
+probabilities. The summary CSV records the pooled most probable model and its
+probability. Ties list all most probable models. In the example, fission
+accounts for all 9,000 retained draws.
 
 Supply one `.trees` or `.log` path per chain. Each pair must share a basename
 and log the same states, and all chains must come from the same simulation and
