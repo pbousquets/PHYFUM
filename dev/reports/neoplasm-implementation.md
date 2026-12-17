@@ -400,6 +400,35 @@ unmethylated/methylated state and zero elsewhere. The different frequency
 model tags, timing representations and timing accessor tags identify objects
 with different roles and are retained.
 
+### Running neoplasm data with the original model
+
+From the PHYFUM checkout, pass the generated neoplasm XML to the converter,
+then run the new XML with a built PHYFUM executable.
+
+```bash
+python3 simulate/XMLgenerator/convert_to_original_model.py analysisNeoplasm.xml
+java -cp 'build:src:lib/*' dr.app.beast.BeastMain -strict -beagle_off -seed 9234 \
+  analysisNeoplasm_original.xml
+```
+
+The converter uses the oldest age among the alignment samples as the fixed
+LCA height. In the original `heightRules` likelihood, the stem length is this
+height minus the sampled tree-root height. The converter removes the founder
+phase, LCA fraction proposals and timing Jacobian. It uses the regular
+generator's uniform stem prior from zero to the fixed LCA height. If the
+coalescent initializer lacks a valid root height, it starts halfway between
+the oldest tip height and the fixed LCA.
+
+The output uses the input methylation data, taxon dates, rate parameters and
+ordinary tree proposals. The three input origin weights become the frequencies
+of the all-unmethylated, all-hemimethylated and all-methylated niche states.
+This is the LCA distribution at zero founder duration.
+
+The default `_original` suffix applies to the XML, logs, tree log and operator
+analysis. It also updates any marginal-likelihood log readers. Use `--suffix`
+to choose a different suffix, or pass a second positional path to name the
+output XML. The converter requires a new output XML path.
+
 ### Configuring the XML directly
 
 The following fragments assume the named alignment, tree and rates exist.
@@ -547,12 +576,11 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover \
   -s simulate/XMLgenerator -p 'test_*.py' -v
 ```
 
-All 24 generator/converter tests pass, including six neoplasm/shared-XML tests covering
-both rate modes, all prior coordinates, timing and operator wiring, strict
-idref tag compatibility, origin-frequency overrides, fraction endpoints,
-MLE prior references, CLI options and invalid-input rejection. Shared model
-components and ordinary tree proposals match between regular and neoplasm
-XML. Explicit regular frequency vectors are checked across niche sizes.
+All 32 generator/converter tests pass. They cover both rate modes, all prior
+coordinates, strict ID reference tags, origin-frequency overrides, fraction
+endpoints, MLE references and sample-age input. The conversion tests also
+check the fixed height with serial samples, placement of nonzero frequencies
+in the niche vector and output filenames.
 
 Regular and neoplasm configurations, each with tied and independent rates,
 complete 100-step strict BEAST runs with finite scores. For regular PHYFUM,
@@ -565,6 +593,13 @@ fraction-prior run uses age 0.1 to check valid initialization below a young
 origin. All logged posterior values are finite, and sampled heights and
 durations obey the timing identities and support constraints. These are
 execution checks, not convergence assessments.
+
+The converted release example and a 120-site neoplasm simulation with a
+five-year founder phase each complete 100 steps with strict parsing. Every
+logged LCA height is fixed at the oldest sample age, 45 and 45.5 years,
+respectively, while the stem follows the tree root. On the simulated data,
+the original likelihood and the neoplasm likelihood with `q=1` agree at all
+11 states logged from runs with the same initial settings and seed.
 
 All 48 FlipFlop tests pass across eleven suites with JDK 18. Inspect JUnit
 results as well as Ant's status, because the target can report build success
