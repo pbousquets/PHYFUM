@@ -1,78 +1,115 @@
 # PHYFUM implementation and test plan for `--noLCA`
 
-Based on `dev` at `789859657`. Only baseline checks and the reference calculation below have been run. The new mode will end pruning at the MRCA of the sampled crypts. It will introduce no origin date, origin-state parameter, LCA–MRCA branch, or age-based upper bound on the MRCA. The ordinary coalescent tree prior will remain in place.
+**Decision.** Use the regular BEAST `TreeLikelihood` with an overloaded constructor that accepts a `LikelihoodCore`. A new `FlipFlopTreeLikelihoodParser` will select the crypt-division rule and return a `TreeLikelihood`. The XML element `<flipflopTreeLikelihood>` will identify this mode. Existing fixed-LCA analyses will continue to use `<cenancestorTreeLikelihood>`.
 
-## Likelihood
+This is a plan for the code at `789859657`. The preliminary checks below used the existing classes. The overload, parser and generator flag remain unimplemented.
 
-For each MCMC state, let $Q$ be the current flip-flop generator, with source states in rows. Use its stationary distribution over all $(S+1)(S+2)/2$ niche states for $S$ stem cells in `FlipFlopModel.generateStateVar()` order. For pattern $p$, let $L_{pi}$ be the partial likelihood at the MRCA conditional on parental state $i$, after applying the selected crypt-division rule and integrating site categories.
+## Likelihood at the MRCA
+
+End pruning at the MRCA of the sampled crypts. Retain the coalescent tree prior. Omit the origin date, origin-state parameter, LCA–MRCA branch and age-based upper bound on the MRCA.
+
+For each MCMC state, let $Q$ be the current flip-flop generator with source states in rows. Use its stationary distribution over all $(S+1)(S+2)/2$ niche states for $S$ stem cells, in `FlipFlopModel.generateStateVar()` order. Let $L_{pi}$ be the partial likelihood of pattern $p$ conditional on parental state $i$ at the MRCA, after applying the selected division rule and integrating site categories.
 
 $$
   \pi Q=0,\qquad \sum_i\pi_i=1,\qquad
   \ell_p=\log\!\left(\sum_i\pi_i L_{pi}\right).
 $$
 
-Apply the existing scaling correction, ascertainment correction and pattern weights as usual. The rates determine $\pi$. There is no separate frequency estimate, empirical distribution of observed betas, or fixed mixture of clonal states.
+Omitting `flipflopModel/frequencies` sets `useFrequencyModel=false`. When a real branch needs a transition matrix, `ComplexSubstitutionModel.setupMatrix()` calls `FlipFlopModel.computeStationaryDistribution()`. This replaces the initial placeholder weights with equilibrium frequencies derived from $Q$. At the root, `TreeLikelihood.traverse()` already reads `frequencyModel.getFrequencies()` and passes them with `getRootPartials()` to `calculateLogLikelihoods()`. Keep that order, the scaling and ascertainment corrections, and the pattern weights. Do not estimate frequencies or cache them at parse time.
+
+## Preliminary evidence
+
+I compared the existing Java `TreeLikelihood` with `CenancestorTreeLikelihood` using identity division, a one-year stem in the latter, and model-derived equilibrium weights in both. Temporary XMLs used `simulate/XMLgenerator/test.csv` (five samples, 12 sites), $S=2$, a unit strict clock, `normalize="false"`, the same lognormal population-size prior, seed 12345 and 200 steps. I paired draws by row, verified matching state IDs and topologies, and compared sequence log likelihoods.
+
+| Rate setting | Paired draws including state zero | Maximum absolute difference |
+| --- | ---: | ---: |
+| Tied rates | 201 | $2.84\times10^{-14}$ |
+| Four independent rates | 201 | $8.53\times10^{-14}$ |
+
+These comparisons establish that the existing regular likelihood works for identity division on this fixture. All four rules still need testing through the new parser.
 
 ## Implementation order
 
-### 1. Establish the fixed-LCA baseline
+### 1. Restore the baseline test build
 
-The unmodified checkout passed all 18 Python generator tests. A clean JDK 18 `ant compile-all` failed at `src/test/dr/evomodel/flipflop/TestReflectedRootHeightOperator.java:182`. The test still calls the constructor from before the division models were merged. Pass `CenancestorTreeLikelihoodParser.IDENTITY` after the frequency model, then run the Java tests before changing production code. Record fixed-tree sequence likelihoods for the four division rules for regression testing.
+All 18 existing Python generator tests passed. A fresh JDK 18 `ant compile-all` failed at `src/test/dr/evomodel/flipflop/TestReflectedRootHeightOperator.java:182`. The test omits the division-model argument added to the cenancestor constructor. The preliminary comparisons used the application classes compiled before that failure. Compiling the three shared BEAST test suites listed below separately gave seven passing tests.
 
-Using the application classes compiled before that test failure, a 10-step fixed-LCA run on `simulate/XMLgenerator/test.csv` completed with seed 12345 in normal parsing mode. `-strict` rejected `<coalescentTree idref="startingTree"/>` because the defining element is `coalescentSimulator`. Use matching reference tags in the new XML. Keep legacy files as regression inputs.
+For the implementation, first pass `CenancestorTreeLikelihoodParser.IDENTITY` after the frequency model in the affected test. Run the Java regression suites before changing production code.
 
-### 2. Add one explicit likelihood mode in Java
+### 2. Overload `TreeLikelihood` in `src/dr/evomodel/treelikelihood/TreeLikelihood.java`
 
-**`src/dr/evomodelxml/treelikelihood/CenancestorTreeLikelihoodParser.java`**
+- Preserve the public constructor and have it delegate to a new overload with a final `LikelihoodCore` argument. Passing null retains the current data-type, category, Java/native and `forceJavaCore` selection logic for all existing callers and subclasses.
+- If a core is supplied, use that instance and log its class. Select it before the existing `initialize()` call. Run initialization once with the actual tree node count, pattern count, category count and integration setting. Share the existing tip setup, buffer allocation and rescaling logic.
+- Keep all division-specific initialization in the parser. Leave traversal, root weighting, MCMC state handling and the `LikelihoodCore` interface unchanged. No likelihood subclass or synthetic node is needed.
 
-- Add optional Boolean `noLCA` to the syntax rules and description. Default to false. In `parseXMLObject()`, check the mode before calling `getElementFirstChild()`, which currently throws if either timing element is absent.
-- In the default mode require both `cenancestorHeight` and `cenancestorBranch` and preserve existing frequency and height rules. Missing inputs must never silently switch models.
-- In the new mode reject either timing element, `heightRules`, and any direct root-frequency model, including the proportion form. Check both `AbstractGeneralFrequencyModel` and `FrequencyModel` children. Require an AF alignment, flip-flop substitution model and tip partials. Follow inline definitions or `idref` links through `siteModel/substitutionModel` to reject `flipflopModel/frequencies` even when fixed. Resolve references via `XMLObject.getRawChild()` and `Reference.getReferenceObject()`. Report conflicts as `XMLParseException` with the offending element.
-- Use `BranchRateModel` in the syntax rule and constructor. Keep the stem-specific `CenancestorBranchRateModel` requirement for the legacy path. In the new mode reject clocks that need a stem, such as `RandomLocalClockModelCenancestor`. Pass absent height, branch and origin frequency as null together.
+### 3. Add `src/dr/evomodelxml/treelikelihood/FlipFlopTreeLikelihoodParser.java`
 
-**`src/dr/evomodel/treelikelihood/CenancestorTreeLikelihood.java`**
+Register `dr.evomodelxml.treelikelihood.FlipFlopTreeLikelihoodParser` in `src/dr/app/beast/release_parsers.properties` alongside the existing likelihood parsers. Implement `getParserName()` as `flipflopTreeLikelihood` and `getReturnType()` as `TreeLikelihood.class`.
 
-- In the constructor, require both timing parameters or neither and derive a single `hasCenancestor` flag. Use the common branch-rate interface on real branches. Only the legacy path needs the extra node and partial buffer, stem parameters, bounds, initial reconciliation, `initCenancestor()` and the two-height clock call. Select the default clock before any initialization.
-- Skip `updateCenancestorPosition()` in `handleModelChangedEvent()` when the stem is absent. Guard stem-only accessors. Preserve ordinary node and child invalidation on root moves, topology changes, rate changes and state restoration. Never treat the last real node as a synthetic ancestor.
-- In `traverse()`, keep the two-child pruning step at the root. With no LCA, go directly to `getRootPartials()` and the existing `calculateLogLikelihoods()` dot product. Skip the stem matrix, ancestor index and single-child pruning entirely. Read `frequencyModel.getFrequencies()` after real-branch transition updates, once per root evaluation. Never cache a copy at parse time. Reject invalid frequency vectors without falling back to equal weights.
+In `getSyntaxRules()` and `parseXMLObject()` require AF patterns, a tree, a site model backed by `FlipFlopModel`, and a fresh `FlipFlopErrorModel` supplying tip partials. Use the ordinary branch-rate interface. Preserve the regular parser's tip-model checks, partial storage and rescaling options. Reject stem-specific clocks, timing elements, `heightRules`, origin-frequency models and supplied `flipflopModel/frequencies`. The latter would alter $Q$ even if fixed. Follow inline and referenced definitions through `siteModel/substitutionModel` with `XMLObject.getRawChild()` and `Reference.getReferenceObject()`. Report conflicts and unknown division names as `XMLParseException`.
 
-**Reuse the existing equilibrium calculation.** Omitting `<frequencies>` makes `FlipFlopModelParser` set `useFrequencyModel=false`. `ComplexSubstitutionModel.setupMatrix()` calls `FlipFlopModel.computeStationaryDistribution()`, which fills the site frequency model from the eigensystem of $Q$. The internal vector holds ones until the first matrix setup. Supplying frequencies would also change $Q$. Leave these classes, `FlipFlopErrorModel` and all four pruning cores unchanged. BEAST's ordinary `TreeLikelihood` provides a useful identity-division check, but lacks PHYFUM's budding, fission and split rules.
+Create a fresh Java core for each likelihood using the alignment state count. The last column gives **existing reference values** for the matched four-rate starting tree described below.
 
-### 3. Generate the new XML
+| `divisionModel` | Core passed to `TreeLikelihood` | Reference log likelihood |
+| --- | --- | ---: |
+| `identity` (default) | `GeneralLikelihoodCore` | −237.4136790051311 |
+| `budding` | `BuddingCenancestorLikelihoodCore` | −222.7883961817427 |
+| `fission` | `FissionCenancestorLikelihoodCore` | −211.2804860065296 |
+| `split` | `SplitFissionCenancestorLikelihoodCore` | −205.3252054888837 |
 
-In `simulate/XMLgenerator/methylationBetas2xml.py`, add `--noLCA` as a Click flag and pass its value to `createXML.__init__()` in `simulate/XMLgenerator/createXML.py` as `no_lca` (default false). Require `--age` only for the fixed-LCA mode. For contemporaneous samples without an age, set all tip dates to zero years before sampling. If supplied, use the common age only as tip metadata. Reject `--noLCA --mrca-sampling` at both entry points because that operator reflects at the fixed LCA.
+The three specialized cores implement `LikelihoodCore` through `CenancestorLikelihoodCore`. Pass the selected core directly to the new constructor. After construction and before returning the likelihood, call `overridableInitialization()` once for a specialized core. This builds the fission and split tables. Only two-child pruning is needed, including at the MRCA.
 
-In `createXML.buildDoc()`, generate the following likelihood with the existing ID and a standard strict clock fixed at one.
+Leave `TreeLikelihoodParser`, `CenancestorTreeLikelihood`, `CenancestorTreeLikelihoodParser`, the substitution and error models, and the existing cores unchanged.
+
+### 4. Generate XML in `simulate/XMLgenerator/`
+
+In `methylationBetas2xml.py`, add the Click flag `--noLCA` and pass `no_lca` (default false) to `createXML.__init__()` in `createXML.py`. Require `--age` only for fixed-LCA runs. With no age, use contemporaneous tip dates at zero years before sampling. A supplied common age is tip metadata only. Reject `--noLCA --mrca-sampling` at both entry points because the reflected move requires a fixed LCA.
+
+In `createXML.buildDoc()`, keep the existing likelihood ID. Use the new tag for both the definition and the posterior reference. Generate identity division by default. The XML attribute selects the other rules.
 
 ```xml
-<cenancestorTreeLikelihood id="treeLikelihood" noLCA="true" useAmbiguities="false">
+<flipflopTreeLikelihood id="treeLikelihood" divisionModel="identity" useAmbiguities="false">
     <afalignment idref="alignment"/>
     <treeModel idref="treeModel"/>
     <siteModel idref="siteModel"/>
     <AFsequenceErrorModel idref="errorModel"/>
     <strictClockBranchRates idref="branchRates"/>
-</cenancestorTreeLikelihood>
+</flipflopTreeLikelihood>
 ```
 
-- Use matching definition and reference tags throughout the new XML, including `coalescentSimulator` for `startingTree` and `treeModel` in topology operators. Retain the likelihood reference in the posterior.
-- Skip `lucaBranch` initialization, the entire `flipflopCenancestorFrequency` block and reference, both timing elements, the stem uniform prior, and all `luca_height` and `luca_branch` log entries. Keep the root-height log, ordinary tree proposals, rate/tree up-down move, tip error model, tied or four-rate setup and optional marginal likelihood analyses.
-- Use the existing `logNormalPrior` on `constant.popSize` in every `--noLCA` run, with `mean="100"`, `stdev="2.148"`, `meanInRealSpace="true"`. Apply `mle or self.no_lca` only to the demographic prior. The flag alone must leave the MLE sampler and MLE-only stem-cell prior off. Preserve fixed-LCA defaults.
+- In the posterior's `<likelihood>` emit `<flipflopTreeLikelihood idref="treeLikelihood"/>`. Define `strictClockBranchRates` with `clock.rate` fixed at one. Use matching definition and reference tags throughout. The existing generator fails `-strict` at `coalescentTree` for `startingTree`. Use `coalescentSimulator` there, `afalignment` for the patterns and `treeModel` in topology operators.
+- Skip `lucaBranch` initialization, `flipflopCenancestorFrequency`, both timing elements, the stem prior, all origin references and the `luca_height` and `luca_branch` log entries. Retain root-height logging, ordinary tree proposals, rate/tree up-down moves, the error model, tied or four-rate settings and optional marginal likelihood analyses.
+- In every `--noLCA` run use `logNormalPrior` on `constant.popSize` with `mean="100"`, `stdev="2.148"` and `meanInRealSpace="true"`. Apply `mle or self.no_lca` only to this prior. Leave the MLE sampler and the MLE-only stem-cell prior off unless requested. Preserve fixed-LCA defaults.
 
 ## Tests and acceptance criteria
 
-1. **Independent equilibrium check.** In `src/test/dr/evomodel/flipflop/TestNoLCATreeLikelihood.java`, reuse the hand-written $S=2$ generator in `TestFlipFlopFourRates.testIndependentRateMatrix()`. For $(\mu,\gamma,\nu,\zeta,\lambda)=(0.3,0.2,0.4,0.5,0.7)$, the exact solution is $\pi=(400,330,429,120,312,534)/2125$. The sum and all six components of $\pi Q$ were verified with rational arithmetic. Test the first evaluation, both normalization settings, tied rates and $S=3,6$. Check finite, nonnegative weights, unit sum and stationarity to $10^{-10}$ on well-conditioned fixtures.
-2. **Likelihood and branch count.** On a fixed two-tip identity tree, independently sum over root and daughter states using the tip emissions, real-branch transition matrices and reference $\pi$. Compare per-pattern and total log likelihoods, including a repeated pattern. `getPatternLogLikelihoods()` already includes pattern weights. Also compare against Java `TreeLikelihood` for identity. Count transition requests on a fresh traversal. Expect one per real edge per category and none above the root.
-3. **Direct comparison across division rules.** Hold the tree, observations, rates, clock, error model and categories fixed. Give the legacy likelihood the reference $\pi$ as its *cenancestor* frequencies. Compare one no-LCA sequence log likelihood to legacy evaluations with stem lengths 0, 1 and 10 for each of `identity`, `budding`, `fission` and `split`. Equality follows from $\pi e^{Qt}=\pi$. Require absolute agreement within $10^{-9}$ on these small fixtures. A short stem with the usual 50/50 clonal mixture should give a different result on asymmetric data. Compare likelihoods separately from priors and posteriors.
-4. **MCMC state changes.** Perturb each independent rate, an error parameter, root height and topology. Include a root older than the supplied common sample age. Check accepted and rejected proposals against fresh evaluations, including forced scaling and multiple site categories. Confirm that rate changes refresh $\pi$ and rejection restores the original weights and likelihood. For the identity rule, rescale all rates by a common factor and divide tree times by it with normalization off. Both $\pi$ and the sequence likelihood should be unchanged. Rerun the fixed-LCA baselines.
-5. **XML contract.** Add `TestNoLCAParser.java` beside the Java tests and `simulate/XMLgenerator/test_no_lca.py`. Test valid and conflicting inline and referenced inputs, missing timing fields in legacy mode, both rate modes, age omitted or supplied, the reflected proposal conflict, and MLE on and off. Require unique IDs, resolved references, exactly one intended population-size prior and no residual origin dependencies. Changing only the common date must leave the score at a fixed tree unchanged.
+Add `TestNoLCATreeLikelihood.java` and `TestFlipFlopTreeLikelihoodParser.java` under `src/test/dr/evomodel/flipflop/` and `test_no_lca.py` under `simulate/XMLgenerator/`.
+
+1. **Shared constructor.** Verify the original constructor and the null-core overload select the same core and produce the same likelihood. Pass a counting core and check object identity, one initialization, real node count and one transition per real edge per category on a fresh traversal. Run the existing BEAST likelihood tests below to cover ordinary sequence models and subclasses.
+2. **Independent equilibrium and pruning.** Use the hand-written $S=2$ generator in `TestFlipFlopFourRates.testIndependentRateMatrix()`. For $(\mu,\gamma,\nu,\zeta,\lambda)=(0.3,0.2,0.4,0.5,0.7)$, the exact solution is $\pi=(400,330,429,120,312,534)/2125$, verified with rational arithmetic. Check finite nonnegative weights, unit sum and $\pi Q=0$ within $10^{-10}$ on well-conditioned fixtures. Independently sum over root and daughter states on a two-tip identity tree. Compare pattern and total log likelihoods including a repeated pattern. `getPatternLogLikelihoods()` already applies weights.
+3. **All four rules.** Parse each rule and assert the returned class and core, including omitted `divisionModel`. Compare the new likelihood to the same rule in `CenancestorTreeLikelihood` with independent equilibrium weights at the cenancestor and stem lengths 0, 1 and 10. Hold the tree, rates, observations, clock, error model and categories fixed. Require absolute log-likelihood differences below $10^{-9}$ on the small fixtures because $\pi e^{Qt}=\pi$. A short stem with 50/50 clonal weights should differ on asymmetric data. For identity, also compare to the original `TreeLikelihood` constructor.
+4. **Reproduce the table.** The references came from the existing cenancestor implementation at state zero with the exact $\pi$ above as the cenancestor weights, a one-year stem, the preliminary data rounded to three decimals, initial population size 1 and $(\delta,\eta,\kappa)=(0.2,0.7,50)$. Compare the new model's rate-derived result for each rule to its reference within $10^{-9}$. The four distinct scores detect an accidental fallback to identity. Use the recorded tree to keep branch lengths identical across implementations.
+
+   ```newick
+   (C:1.6317333573877035,((A:0.08603071753062826,E:0.08603071753062826):0.2669426038949066,(B:0.05390586619570462,D:0.05390586619570462):0.2990674552298302):1.2787600359621687);
+   ```
+
+5. **MCMC and numerical checks.** Exercise both rate settings, normalization on and off, odd and even $S$, multiple site categories and forced scaling. Change each independent rate, an error parameter, topology and root height. Include joint internal height changes and an MRCA older than the supplied common age. Compare accepted and restored states to fresh evaluations. Check that rate changes refresh $\pi$ and rejection restores it. With normalization off, multiplying all substitution rates by a common factor and dividing tree times by it should preserve the sequence likelihood.
+6. **XML and compatibility.** Test strict parsing of valid inline and referenced inputs and failures for incompatible elements, explicit frequencies, reused tip models and unknown division rules. Check age supplied or omitted, reflected-move conflicts, MLE on and off, unique IDs, resolved references and the exact lognormal prior. Changing a common sampling date must preserve scores on a fixed tree. Rerun the original generator and fixed-LCA tests.
 
 ### End-to-end validation after implementation
 
-From the repository root with JDK 18 and the generator's Python dependencies, use a fresh temporary directory for build products and analysis outputs.
+From the repository root with JDK 18 and the generator's Python dependencies, run the following in Bash. The shared BEAST tests run separately because `junit_flipflop` only discovers the PHYFUM suites.
 
 ```bash
+set -e
 work=$(mktemp -d)
 ant -Dbuild="$work/build" compile-all junit_flipflop
+classpath="$work/build:src:lib/*"
+java -cp "$classpath" org.junit.runner.JUnitCore \
+    test.dr.evomodel.treelikelihood.NormalizedSequenceLikelihoodTest \
+    test.dr.evomodel.treelikelihood.AscertainmentCorrectedLikelihoodTest \
+    test.dr.evomodel.treelikelihood.AncestralStateTreeLikelihoodTest
 python -m unittest discover -s simulate/XMLgenerator -v
 
 for mode in tied four; do
@@ -83,9 +120,9 @@ for mode in tied four; do
     python simulate/XMLgenerator/methylationBetas2xml.py \
         --input simulate/XMLgenerator/test.csv --output "$work/$mode" \
         --noLCA --iterations 100 --sampling 10 --screenSampling 10 "${rates[@]}"
-    java -cp "$work/build:src:lib/*" dr.app.beast.BeastMain \
+    java -cp "$classpath" dr.app.beast.BeastMain \
         -beagle_off -strict -seed 12345 "$work/$mode.xml"
 done
 ```
 
-Inspect `$work/build/junitreport` for failures and errors. Require 11 finite log rows per run, valid trees, root-height logging and no origin columns. Report the test counts and maximum absolute likelihood discrepancies for each comparison. The short runs check execution only.
+Inspect `$work/build/junitreport` for errors and failures. Repeat the strict runs with temporary XML copies for `budding`, `fission` and `split`, changing `divisionModel` and assigning unique output paths. Confirm the intended core, 11 finite log rows per run, valid trees, root-height logging and no origin columns. Report test counts and maximum absolute sequence log-likelihood differences. Short runs establish execution only.
