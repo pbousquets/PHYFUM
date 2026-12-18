@@ -69,6 +69,23 @@ public class TreeLikelihood extends AbstractTreeLikelihood {
                           boolean forceJavaCore,
                           boolean forceRescaling) {
 
+        this(patternList, treeModel, siteModel, branchRateModel, tipStatesModel, useAmbiguities,
+                allowMissingTaxa, storePartials, forceJavaCore, forceRescaling, null);
+    }
+
+    /** A supplied core belongs to this likelihood. Null retains automatic core selection. */
+    public TreeLikelihood(PatternList patternList,
+                          TreeModel treeModel,
+                          SiteModel siteModel,
+                          BranchRateModel branchRateModel,
+                          TipStatesModel tipStatesModel,
+                          boolean useAmbiguities,
+                          boolean allowMissingTaxa,
+                          boolean storePartials,
+                          boolean forceJavaCore,
+                          boolean forceRescaling,
+                          LikelihoodCore suppliedCore) {
+
         super(TreeLikelihoodParser.TREE_LIKELIHOOD, patternList, treeModel);
 
         this.storePartials = storePartials;
@@ -88,7 +105,10 @@ public class TreeLikelihood extends AbstractTreeLikelihood {
 
             final Logger logger = Logger.getLogger("dr.evomodel");
             String coreName = "Java general";
-            if (integrateAcrossCategories) {
+            if (suppliedCore != null) {
+                likelihoodCore = suppliedCore;
+                coreName = suppliedCore.getClass().getSimpleName();
+            } else if (integrateAcrossCategories) {
 
                 final DataType dataType = patternList.getDataType();
 

@@ -12,12 +12,18 @@ class createXML:
     This class builds the actual XML file
     """
 
-    def __init__(self, age: float, stemCells: int = 3, delta: float = 0.2, eta: float = 0.7, kappa: float = 50, mu: float = 0.1, gamma: float = 0.1, Lambda: float = 1, popSize = 1, normalize=False, four_rates: bool = False, nu: float = None, zeta: float = None, mrca_sampling: bool = False) -> None:
+    def __init__(self, age: float = None, stemCells: int = 3, delta: float = 0.2, eta: float = 0.7, kappa: float = 50, mu: float = 0.1, gamma: float = 0.1, Lambda: float = 1, popSize = 1, normalize=False, four_rates: bool = False, nu: float = None, zeta: float = None, mrca_sampling: bool = False, no_lca: bool = False) -> None:
         if not four_rates and (nu is not None or zeta is not None):
             raise ValueError("nu and zeta require four_rates=True")
+        if age is None and not no_lca:
+            raise ValueError("age is required for a fixed LCA")
+        if no_lca and mrca_sampling:
+            raise ValueError("mrca_sampling requires a fixed LCA")
+        self.no_lca = no_lca
         self.age = age
         self.mrcaSampling = mrca_sampling
-        self.lucaBranch = 1 if age > 1 else age * 0.1
+        if not no_lca:
+            self.lucaBranch = 1 if age > 1 else age * 0.1
         self.stemCells = stemCells
         self.delta = delta
         self.eta = eta
@@ -54,6 +60,10 @@ class createXML:
         mle_iterations: int = None,
         mle_sampling: int = None,
     ) -> None:
+        clock = "strictClockBranchRates" if self.no_lca else "strictClockCenancestorBranchRates"
+        likelihood = "flipflopTreeLikelihood" if self.no_lca else "cenancestorTreeLikelihood"
+        alignment = "afalignment" if self.no_lca else "alignment"
+        tree_target = "treeModel" if self.no_lca else "parameter"
         with self.tag("beast"):
 
             self.newSection("The list of taxa to be analysed (can also include dates/ages).")
@@ -61,7 +71,10 @@ class createXML:
                 self.doc.attr(id="taxa")
                 for name in self.names:
                     with self.tag("taxon", id=f"{name}"):
-                        self.doc.stag("date", value=f"{self.age}", direction="forwards", units="years")
+                        if self.age is None:
+                            self.doc.stag("date", value="0", direction="backwards", units="years")
+                        else:
+                            self.doc.stag("date", value=f"{self.age}", direction="forwards", units="years")
 
             self.newSection("The list of sequences to be analysed")
             with self.tag("afalignment", id="alignment"):
@@ -96,7 +109,7 @@ class createXML:
 
             self.newSection("Generate a tree model")
             with self.tag("treeModel", id="treeModel"):
-                self.doc.stag("coalescentTree", idref="startingTree")
+                self.doc.stag("coalescentSimulator" if self.no_lca else "coalescentTree", idref="startingTree")
                 with self.tag("rootHeight"):
                     self.doc.stag("parameter", id="treeModel.rootHeight")
                 with self.tag("nodeHeights", internalNodes="true"):
@@ -112,13 +125,13 @@ class createXML:
                     self.doc.stag("treeModel ", idref="treeModel")
 
             self.newSection("The strict clock (uniform rates across branches)")
-            with self.tag("strictClockCenancestorBranchRates", id="branchRates"):
+            with self.tag(clock, id="branchRates"):
                 with self.tag("rate"):
                     self.doc.stag("parameter", id="clock.rate", value="1")
 
             self.newSection("The substitution model")
             with self.tag("flipflopModel", id="flipflopSubstitutionModel", normalize=self.normalize):
-                self.doc.stag("alignment", idref="alignment")
+                self.doc.stag(alignment, idref="alignment")
                 with self.tag("stemCells"):
                     self.doc.stag("parameter", idref="alignment.stemCells")
                 with self.tag("mu"):
@@ -136,24 +149,28 @@ class createXML:
                 with self.tag("substitutionModel"):
                     self.doc.stag("flipflopModel", idref="flipflopSubstitutionModel")
 
-            self.newSection("The cenancestor frequency")
-            with self.tag("flipflopCenancestorFrequency", id="cenancestorFrequencyModel", methylatedProportion="0.5"):
-                self.doc.stag("alignment", idref="alignment")
-                with self.tag("frequencies"):
-                    self.doc.stag("parameter", id="cenancestor.frequencies", value="1")
+            if not self.no_lca:
+                self.newSection("The cenancestor frequency")
+                with self.tag("flipflopCenancestorFrequency", id="cenancestorFrequencyModel", methylatedProportion="0.5"):
+                    self.doc.stag("alignment", idref="alignment")
+                    with self.tag("frequencies"):
+                        self.doc.stag("parameter", id="cenancestor.frequencies", value="1")
 
-            self.newSection("The cenancestor treelikelihood")
-            with self.tag("cenancestorTreeLikelihood", id="treeLikelihood", useAmbiguities="false", heightRules="true"):
-                self.doc.stag("alignment", idref="alignment")
+            self.newSection("Tree likelihood at the MRCA" if self.no_lca else "The cenancestor treelikelihood")
+            options = {"divisionModel": "identity"} if self.no_lca else {"heightRules": "true"}
+            with self.tag(likelihood, id="treeLikelihood", useAmbiguities="false", **options):
+                self.doc.stag(alignment, idref="alignment")
                 self.doc.stag("treeModel", idref="treeModel")
                 self.doc.stag("siteModel", idref="siteModel")
-                self.doc.stag("cenancestorFrequency", idref="cenancestorFrequencyModel")
-                self.doc.stag("tipStatesModel ", idref="errorModel")
-                with self.tag("cenancestorHeight"):
-                    self.doc.stag("parameter", id="luca_height", value=f"{self.age}")
-                with self.tag("cenancestorBranch"):
-                    self.doc.stag("parameter", id="luca_branch", value=f"{self.lucaBranch}", upper=f"{self.age}", lower="0.0")
-                self.doc.stag("strictClockCenancestorBranchRates", idref="branchRates")
+                if not self.no_lca:
+                    self.doc.stag("cenancestorFrequency", idref="cenancestorFrequencyModel")
+                self.doc.stag("AFsequenceErrorModel" if self.no_lca else "tipStatesModel ", idref="errorModel")
+                if not self.no_lca:
+                    with self.tag("cenancestorHeight"):
+                        self.doc.stag("parameter", id="luca_height", value=f"{self.age}")
+                    with self.tag("cenancestorBranch"):
+                        self.doc.stag("parameter", id="luca_branch", value=f"{self.lucaBranch}", upper=f"{self.age}", lower="0.0")
+                self.doc.stag(clock, idref="branchRates")
 
             self.newSection("Set the operators")
             with self.tag("operators", id="operators", optimizationSchedule="default"):
@@ -189,13 +206,13 @@ class createXML:
                 self.newSection("Tree", addNewline=False)
                 with self.tag("subtreeSlide", size="2.5", gaussian="true", weight="15.0"):
                     self.newSection("2.5 years. They will be automatically optimized by BEAST though", addNewline=False)
-                    self.doc.stag("parameter", idref="treeModel")
+                    self.doc.stag(tree_target, idref="treeModel")
                 with self.tag("narrowExchange", weight="15.0"):
-                    self.doc.stag("parameter", idref="treeModel")
+                    self.doc.stag(tree_target, idref="treeModel")
                 with self.tag("wideExchange", weight="3.0"):
-                    self.doc.stag("parameter", idref="treeModel")
+                    self.doc.stag(tree_target, idref="treeModel")
                 with self.tag("wilsonBalding", weight="3.0"):
-                    self.doc.stag("parameter", idref="treeModel")
+                    self.doc.stag(tree_target, idref="treeModel")
                 with self.tag("scaleOperator", scaleFactor="0.25", weight="3.0"):
                     self.doc.stag("parameter", idref="treeModel.rootHeight")
                 if self.mrcaSampling:
@@ -248,7 +265,7 @@ class createXML:
                                 self.doc.stag("parameter", idref="alignment.stemCells")
 
                         self.newSection("Demography", addNewline=False)
-                        if mle:
+                        if mle or self.no_lca:
                             with self.tag("logNormalPrior", mean="100", stdev="2.148", meanInRealSpace="true"):
                                 self.doc.stag("parameter", idref="constant.popSize")
                         else:
@@ -258,12 +275,13 @@ class createXML:
                         self.newSection("Tree", addNewline=False)
                         self.doc.stag("coalescentLikelihood", idref="coalescent")
 
-                        self.newSection("Cenancestor Prior on the height, since it is easier to have a meaningful prior on it (time of the initial development of the BE fragment)", addNewline=False)
-                        with self.tag("uniformPrior", lower="0.0", upper=f"{self.age}"):
-                            self.doc.stag("parameter", idref="luca_branch")
+                        if not self.no_lca:
+                            self.newSection("Cenancestor Prior on the height, since it is easier to have a meaningful prior on it (time of the initial development of the BE fragment)", addNewline=False)
+                            with self.tag("uniformPrior", lower="0.0", upper=f"{self.age}"):
+                                self.doc.stag("parameter", idref="luca_branch")
 
                     with self.tag("likelihood", id="likelihood"):
-                        self.doc.stag("cenancestorTreeLikelihood", idref="treeLikelihood")
+                        self.doc.stag(likelihood, idref="treeLikelihood")
 
                 self.doc.stag("operators", idref="operators")
 
@@ -291,8 +309,9 @@ class createXML:
                         self.doc.stag("parameter", idref=f"flipflop.{rate}")
                     self.doc.stag("parameter", idref="alignment.stemCells")
                     self.doc.stag("parameter", idref="treeModel.rootHeight")
-                    self.doc.stag("parameter", idref="luca_height")
-                    self.doc.stag("parameter", idref="luca_branch")
+                    if not self.no_lca:
+                        self.doc.stag("parameter", idref="luca_height")
+                        self.doc.stag("parameter", idref="luca_branch")
                     self.doc.stag("parameter", idref="constant.popSize")
                     self.doc.stag("parameter", idref="clock.rate")
                     self.doc.stag("coalescentLikelihood", idref="coalescent")

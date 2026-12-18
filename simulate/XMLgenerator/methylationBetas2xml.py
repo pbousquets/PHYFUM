@@ -36,7 +36,8 @@ class CustomCommand(click.Command):
 
 
 @click.command(cls=CustomCommand)
-@click.option("--age", cls=CustomOption, required=True, help="Samples age in years", type=float, help_group="Inputs")
+@click.option("--noLCA", "no_lca", cls=CustomOption, is_flag=True, help="Use equilibrium frequencies at the MRCA without an origin branch.", help_group="Substitution model")
+@click.option("--age", cls=CustomOption, help="Sample age in years. Required unless --noLCA is used.", type=float, help_group="Inputs")
 @click.option("--input", cls=CustomOption, required=True, help="Methylation array beta values in CSV format", type=str, help_group="Inputs")
 @click.option("--stemCells", "stemCells", cls=CustomOption, default=3, help="Initial value for the stemCells parameter", type=int, help_group="Init")
 @click.option("--delta", cls=CustomOption, default=0.2, help="Initial value for the delta parameter", type=float, help_group="Init")
@@ -107,7 +108,12 @@ def main(
     nu: float = None,
     zeta: float = None,
     mrca_sampling: bool = False,
+    no_lca: bool = False,
 ) -> None:
+    if age is None and not no_lca:
+        raise click.UsageError("--age is required unless --noLCA is used.")
+    if no_lca and mrca_sampling:
+        raise click.UsageError("--mrca-sampling requires a fixed LCA and cannot be used with --noLCA.")
     if not four_rates and (nu is not None or zeta is not None):
         raise click.UsageError("--nu and --zeta require --four-rates.")
     myobj = readMethylation(input, precision, stripRownames)
@@ -122,9 +128,11 @@ def main(
 
     XMLfile = createXML(age=age, stemCells=stemCells, delta=delta, eta=eta, kappa=kappa,
                         mu=mu, gamma=gamma, Lambda=Lambda, popSize=popSize,
-                        four_rates=four_rates, nu=nu, zeta=zeta, mrca_sampling=mrca_sampling)
+                        four_rates=four_rates, nu=nu, zeta=zeta, mrca_sampling=mrca_sampling, no_lca=no_lca)
     XMLfile.addSamples(myobj)
-    XMLfile.buildDoc(output, iterations=iterations, sampling=sampling, screenSampling=screenSampling, mle=mle, mle_ss=mle_ss, mle_ps=mle_ps, hme=hme, mle_iterations=mle_iterations, mle_sampling=mle_sampling)
+    XMLfile.buildDoc(output, iterations=iterations, sampling=sampling, screenSampling=screenSampling,
+                     mle=mle, mle_steps=mle_steps, mle_ss=mle_ss, mle_ps=mle_ps, hme=hme,
+                     mle_iterations=mle_iterations, mle_sampling=mle_sampling)
     XMLfile.printDocument(output)
 
 

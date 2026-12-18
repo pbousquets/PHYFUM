@@ -2,7 +2,9 @@
 
 **Decision.** Use the regular BEAST `TreeLikelihood` with an overloaded constructor that accepts a `LikelihoodCore`. A new `FlipFlopTreeLikelihoodParser` will select the crypt-division rule and return a `TreeLikelihood`. The XML element `<flipflopTreeLikelihood>` will identify this mode. Existing fixed-LCA analyses will continue to use `<cenancestorTreeLikelihood>`.
 
-This is a plan for the code at `789859657`. The preliminary checks below used the existing classes. The overload, parser and generator flag remain unimplemented.
+Implemented from the plan for `789859657`. The [validation results](#implementation-results) distinguish tests of the new parser from the preliminary comparisons with existing BEAST classes.
+
+Generate a contemporaneous analysis with `python simulate/XMLgenerator/methylationBetas2xml.py --input samples.csv --noLCA --output analysis`. Run the XML with the updated PHYFUM build and `-beagle_off`. To change division from identity, set `divisionModel` on the defining `flipflopTreeLikelihood` element to `budding`, `fission` or `split`.
 
 ## Likelihood at the MRCA
 
@@ -26,7 +28,7 @@ I compared the existing Java `TreeLikelihood` with `CenancestorTreeLikelihood` u
 | Tied rates | 201 | $2.84\times10^{-14}$ |
 | Four independent rates | 201 | $8.53\times10^{-14}$ |
 
-These comparisons establish that the existing regular likelihood works for identity division on this fixture. All four rules still need testing through the new parser.
+These comparisons establish that the existing regular likelihood works for identity division on this fixture. The implementation results below cover all four rules through the new parser.
 
 ## Implementation order
 
@@ -34,7 +36,7 @@ These comparisons establish that the existing regular likelihood works for ident
 
 All 18 existing Python generator tests passed. A fresh JDK 18 `ant compile-all` failed at `src/test/dr/evomodel/flipflop/TestReflectedRootHeightOperator.java:182`. The test omits the division-model argument added to the cenancestor constructor. The preliminary comparisons used the application classes compiled before that failure. Compiling the three shared BEAST test suites listed below separately gave seven passing tests.
 
-For the implementation, first pass `CenancestorTreeLikelihoodParser.IDENTITY` after the frequency model in the affected test. Run the Java regression suites before changing production code.
+Commit `1a42aa12e` supplied `CenancestorTreeLikelihoodParser.IDENTITY` after the frequency model in the affected test. A clean build then passed all 18 original PHYFUM tests and seven shared BEAST tests before any production changes.
 
 ### 2. Overload `TreeLikelihood` in `src/dr/evomodel/treelikelihood/TreeLikelihood.java`
 
@@ -87,7 +89,7 @@ Add `TestNoLCATreeLikelihood.java` and `TestFlipFlopTreeLikelihoodParser.java` u
 
 1. **Shared constructor.** Verify the original constructor and the null-core overload select the same core and produce the same likelihood. Pass a counting core and check object identity, one initialization, real node count and one transition per real edge per category on a fresh traversal. Run the existing BEAST likelihood tests below to cover ordinary sequence models and subclasses.
 2. **Independent equilibrium and pruning.** Use the hand-written $S=2$ generator in `TestFlipFlopFourRates.testIndependentRateMatrix()`. For $(\mu,\gamma,\nu,\zeta,\lambda)=(0.3,0.2,0.4,0.5,0.7)$, the exact solution is $\pi=(400,330,429,120,312,534)/2125$, verified with rational arithmetic. Check finite nonnegative weights, unit sum and $\pi Q=0$ within $10^{-10}$ on well-conditioned fixtures. Independently sum over root and daughter states on a two-tip identity tree. Compare pattern and total log likelihoods including a repeated pattern. `getPatternLogLikelihoods()` already applies weights.
-3. **All four rules.** Parse each rule and assert the returned class and core, including omitted `divisionModel`. Compare the new likelihood to the same rule in `CenancestorTreeLikelihood` with independent equilibrium weights at the cenancestor and stem lengths 0, 1 and 10. Hold the tree, rates, observations, clock, error model and categories fixed. Require absolute log-likelihood differences below $10^{-9}$ on the small fixtures because $\pi e^{Qt}=\pi$. A short stem with 50/50 clonal weights should differ on asymmetric data. For identity, also compare to the original `TreeLikelihood` constructor.
+3. **All four rules.** Parse each rule and assert the returned class and core, including omitted `divisionModel`. Compare the new likelihood to the same rule in `CenancestorTreeLikelihood` with independent equilibrium weights at the cenancestor and stem lengths 1 and 10. Check zero separately as described below. Hold the tree, rates, observations, clock, error model and categories fixed. Require absolute log-likelihood differences below $10^{-9}$ on the small fixtures because $\pi e^{Qt}=\pi$. A short stem with 50/50 clonal weights should differ on asymmetric data. For identity, also compare to the original `TreeLikelihood` constructor.
 4. **Reproduce the table.** The references came from the existing cenancestor implementation at state zero with the exact $\pi$ above as the cenancestor weights, a one-year stem, the preliminary data rounded to three decimals, initial population size 1 and $(\delta,\eta,\kappa)=(0.2,0.7,50)$. Compare the new model's rate-derived result for each rule to its reference within $10^{-9}$. The four distinct scores detect an accidental fallback to identity. Use the recorded tree to keep branch lengths identical across implementations.
 
    ```newick
@@ -113,16 +115,26 @@ java -cp "$classpath" org.junit.runner.JUnitCore \
 python -m unittest discover -s simulate/XMLgenerator -v
 
 for mode in tied four; do
-    rates=()
+    rates=(--stemCells 3)
     if [ "$mode" = four ]; then
-        rates=(--four-rates --nu 0.04 --zeta 0.08)
+        rates=(--stemCells 2 --four-rates --nu 0.4 --zeta 0.5)
     fi
     python simulate/XMLgenerator/methylationBetas2xml.py \
         --input simulate/XMLgenerator/test.csv --output "$work/$mode" \
-        --noLCA --iterations 100 --sampling 10 --screenSampling 10 "${rates[@]}"
+        --mu 0.3 --gamma 0.2 --lambda 0.7 --noLCA --iterations 100 --sampling 10 --screenSampling 10 "${rates[@]}"
     java -cp "$classpath" dr.app.beast.BeastMain \
         -beagle_off -strict -seed 12345 "$work/$mode.xml"
 done
 ```
 
 Inspect `$work/build/junitreport` for errors and failures. Repeat the strict runs with temporary XML copies for `budding`, `fission` and `split`, changing `divisionModel` and assigning unique output paths. Confirm the intended core, 11 finite log rows per run, valid trees, root-height logging and no origin columns. Report test counts and maximum absolute sequence log-likelihood differences. Short runs establish execution only.
+
+## Implementation results
+
+- A clean JDK 18 build passed 23 PHYFUM tests in ten suites, seven shared BEAST tests and 21 Python tests. The JUnit reports had zero errors, failures or skips.
+- With the settings above, all eight combinations of rate setting and division rule passed strict XML parsing and completed 100 steps. Each wrote 11 finite log rows with root height and no origin columns. Each tree had the five expected tips and eight finite, nonnegative branch lengths. At state zero, the four independent-rate likelihoods matched the four reference values above with maximum absolute difference zero at full logged precision.
+- On the two-tip Java fixture, the maximum absolute log-likelihood difference from an equilibrium-weighted stem of length 1 or 10 was $1.78\times10^{-15}$ across division rules and both normalization settings. The test also checks the independent root sum, repeated-pattern weighting, three rate categories, forced scaling, rate proposals, rejection and restoration.
+- **Zero-length control.** The original $10^{-9}$ comparison failed at zero. In the legacy stem calculation, `ComplexSubstitutionModel.getTransitionProbabilities()` replaces negative roundoff with $10^{-9}$, making some off-diagonal entries of $P(0)$ positive. This produced differences up to $7.25\times10^{-9}$. We checked the new likelihood against the exact identity and the legacy likelihood against its actual $P(0)$ separately, each within $10^{-9}$. The new likelihood evaluates no stem transition. The legacy transition code is unchanged.
+- With generator defaults, omitting age and supplying `--age 0.5` gave identical logged likelihoods and priors across all 11 rows. The starting root height was 1.632 years. Additional runs completed with `--stemCells 6`, with the original fixed-LCA configuration (`--age 45 --mrca-sampling`, normal parsing), and with `--noLCA --mle --mle-steps 2 --mle-iterations 10 --mle-sampling 1`. The CLI now forwards the requested MLE step count in both modes. The two-step test logged 30 rows across three powers including the endpoints.
+
+These short runs establish numerical agreement and execution on the fixtures. They do not measure convergence or parameter recovery.
