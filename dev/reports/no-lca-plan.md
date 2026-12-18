@@ -138,3 +138,28 @@ Inspect `$work/build/junitreport` for errors and failures. Repeat the strict run
 - With generator defaults, omitting age and supplying `--age 0.5` gave identical logged likelihoods and priors across all 11 rows. The starting root height was 1.632 years. Additional runs completed with `--stemCells 6`, with the original fixed-LCA configuration (`--age 45 --mrca-sampling`, normal parsing), and with `--noLCA --mle --mle-steps 2 --mle-iterations 10 --mle-sampling 1`. The CLI now forwards the requested MLE step count in both modes. The two-step test logged 30 rows across three powers including the endpoints.
 
 These short runs establish numerical agreement and execution on the fixtures. They do not measure convergence or parameter recovery.
+
+## Converting an existing fixed-LCA XML
+
+From the repository root, run the standalone converter with Python 3.
+
+```sh
+python simulate/XMLgenerator/convert_to_no_lca.py analysis.xml
+python simulate/XMLgenerator/convert_to_no_lca.py analysis.xml alternative.xml --suffix _alt
+```
+
+The first command creates `analysis_noLCA.xml`. The second names the XML explicitly.
+Both suffix analysis files before the final extension, including the MLE log and
+its readers. Existing XML files are protected against overwriting.
+
+Use a single fixed-LCA likelihood with the PHYFUM strict clock and constant
+population model. The converter retains dates, division rules, substitution
+rates and existing lognormal population priors. It replaces a population
+1/N prior with the generator's lognormal and removes the bounded MRCA walk.
+It rejects explicit substitution frequencies and proposals that jointly
+target origin and retained parameters.
+
+All 28 release examples completed 10-step strict BEAST runs after conversion
+with seed 12345. On `simulate/XMLgenerator/test.csv` with age 45, the converted
+`--mrca-sampling` analysis and direct `--noLCA` analysis produced identical
+log values at all 11 sampled states over 100 steps with that seed.
