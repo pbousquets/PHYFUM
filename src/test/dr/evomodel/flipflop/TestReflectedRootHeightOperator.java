@@ -14,6 +14,7 @@ import dr.evomodel.substmodel.GeneralFrequencyModel;
 import dr.evomodel.tree.TreeModel;
 import dr.evomodel.treelikelihood.CenancestorTreeLikelihood;
 import dr.evomodel.treelikelihood.FlipFlopErrorModel;
+import dr.evomodelxml.treelikelihood.CenancestorTreeLikelihoodParser;
 import dr.inference.model.Parameter;
 import dr.inference.operators.RandomWalkOperator;
 import dr.inferencexml.operators.RandomWalkOperatorParser;
@@ -185,6 +186,7 @@ public class TestReflectedRootHeightOperator extends TestCase {
                 new FlipFlopErrorModel(taxa, new Taxa(), cells, new Parameter.Default(0.05),
                         new Parameter.Default(0.95), new Parameter.Default(30.0)),
                 height, stem, new GeneralFrequencyModel(type, new double[]{0.5, 0, 0, 0, 0, 0.5}),
+                CenancestorTreeLikelihoodParser.IDENTITY,
                 false, false, true, true, false, true);
         RandomWalkOperator operator = operator(tree, 2.5);
         MathUtils.setSeed(45678);
