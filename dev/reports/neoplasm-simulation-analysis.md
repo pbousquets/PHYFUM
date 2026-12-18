@@ -20,12 +20,15 @@ Rscript simulate/analysisScripts/flipFlopRWTYSim2Neoplasm.R \
 ```
 
 The positional arguments give the burn-in proportion, processor count,
-output directory, and chain files. With the standard filenames the script
-looks for `<run>Parameters.json` beside the traces. `--simulation-dir` can
-point to the batch directory or the directory for a specific simulation.
-Use `--parameters /path/to/<run>Parameters.json` when trace names differ
-from the simulation prefix. Keep the simulator's Newick tree beside its
-JSON file. Pass chains for the same simulated alignment and analysis model.
+output directory, and chain files. The script looks for
+`<run>Parameters.json` beside the traces. `--simulation-dir` can point
+to the batch directory or the directory for a specific simulation. The
+script also matches trace names that append a suffix beginning with
+`_`, `-` or `.` to the simulation prefix, such as `<run>_original.trees`.
+Its paired log is `<run>_original.log`. Use
+`--parameters /path/to/<run>Parameters.json` for unrelated trace names.
+Keep the simulator's Newick tree beside its JSON file. Pass chains for
+the same simulated alignment and analysis model.
 Their tree and log states must agree and share a regular sampling interval.
 A single chain yields ESS, with R-hat reported as missing.
 
@@ -52,8 +55,12 @@ of the interval used to sample it.
 The three timing quantities receive posterior means, medians, 95% HDIs,
 HDI coverage, signed relative error, rank-normalized split R-hat, and
 bulk and tail ESS. `lca.fraction` and the sampled tree root height are
-included in the mixing diagnostics when logged. The script also accepts
-the earlier neoplasm log names `luca_height` and `luca_branch`.
+included in the mixing diagnostics when available. The script accepts
+the earlier log names `luca_height`, `luca_branch`, and `lca_fraction`.
+For omitted columns it uses `lca.fraction = 1` and
+`founder.duration = 0` for every draw. R-hat and ESS are missing when
+all draws have the same value. Founder-duration accuracy still uses the
+simulation JSON as truth.
 
 By default the population-size row reports posterior summaries and
 mixing. Add `--include-pop-size` to also score its relative error and HDI
@@ -62,7 +69,9 @@ is undefined for zero truth values.
 
 ## Outputs
 
-Each trace basename gets an analysis subdirectory. The script writes the
+The simulation prefix names the analysis subdirectory and CSVs. Use
+separate base output directories to retain analyses of different models
+for the same simulation. The script writes the
 study's detailed and summary CSVs, MCC tree, posterior density PDFs,
 and RWTY topology and correlation plots. The density plots overlay the
 generator's default proper rate and error-model priors where applicable.
@@ -87,3 +96,7 @@ run used a single chain with a different basename, explicit JSON, and
 fields with the simulation JSON and verified the CSVs, MCC tree, and
 diagnostic plots. RWTY emitted plotting warnings for zero values on
 logarithmic axes and for bandwidth selection on the short traces.
+
+A two-chain compatibility check used distinct trace suffixes and omitted
+founder columns. It verified the recovered JSON, fixed draws and
+founder-duration error in the output CSV.

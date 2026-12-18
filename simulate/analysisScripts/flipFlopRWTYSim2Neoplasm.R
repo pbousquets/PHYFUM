@@ -52,23 +52,36 @@ parseArguments <- function(args) {
   if (!all(file.exists(config$logs))) {
     stop("Missing matching log files: ", paste(config$logs[!file.exists(config$logs)], collapse = ", "))
   }
-  if (is.null(config$parameters) && length(unique(basename(config$trees))) != 1L) {
-    stop("Use --parameters to identify the simulation when chain basenames differ.")
-  }
   config
 }
 
-findParameters <- function(config, run) {
+findParameters <- function(config) {
   if (!is.null(config$parameters)) return(normalizePath(config$parameters, mustWork = TRUE))
-  filename <- paste0(run, "Parameters.json")
-  if (is.null(config$simulationDir)) {
-    candidates <- file.path(dirname(config$trees), filename)
+  directories <- if (is.null(config$simulationDir)) {
+    dirname(config$trees)
   } else {
-    candidates <- file.path(c(config$simulationDir, file.path(config$simulationDir, run)), filename)
+    c(config$simulationDir, list.dirs(config$simulationDir, recursive = FALSE))
   }
-  matches <- unique(normalizePath(candidates[file.exists(candidates)], mustWork = TRUE))
+  candidates <- list.files(unique(directories), pattern = "Parameters\\.json$", full.names = TRUE)
+  if (!length(candidates)) {
+    stop("No simulation JSON files found. Use --simulation-dir or --parameters.")
+  }
+  prefixes <- sub("Parameters\\.json$", "", basename(candidates))
+  traceNames <- sub("\\.trees$", "", basename(config$trees))
+  matches <- lapply(traceNames, function(traceName) {
+    # Match complete simulation prefixes so a longer trace stem can carry a suffix.
+    boundary <- nchar(prefixes) + 1L
+    matching <- which(traceName == prefixes |
+                        (startsWith(traceName, prefixes) &
+                         substring(traceName, boundary, boundary) %in% c("_", "-", ".")))
+    if (!length(matching)) {
+      stop("No simulation JSON matched ", traceName, ". Use --simulation-dir or --parameters.")
+    }
+    candidates[matching[nchar(prefixes[matching]) == max(nchar(prefixes[matching]))]]
+  })
+  matches <- unique(normalizePath(unlist(matches), mustWork = TRUE))
   if (length(matches) != 1L) {
-    stop("Expected one ", filename, ". Use --simulation-dir or --parameters to identify it.")
+    stop("Tree traces matched multiple simulation JSON files. Use --parameters to identify one simulation.")
   }
   matches
 }
@@ -127,11 +140,14 @@ readChain <- function(treeFile, logFile, trueTree) {
   # BEAST writes comment lines before the header, with a variable line count.
   trace <- read.delim(logFile, comment.char = "#", check.names = FALSE)
   # Also accept logs from the neoplasm example before the LCA IDs were standardized.
-  aliases <- c(luca_height = "lca.height", luca_branch = "lca.branch")
+  aliases <- c(luca_height = "lca.height", luca_branch = "lca.branch", lca_fraction = "lca.fraction")
   for (old in intersect(names(aliases), names(trace))) {
     names(trace)[names(trace) == old] <- aliases[[old]]
   }
   if (anyDuplicated(names(trace))) stop("Duplicate parameter columns in ", logFile)
+  # Supply the fixed founder timing for trace columns that were omitted.
+  if (!"lca.fraction" %in% names(trace)) trace$lca.fraction <- rep(1, nrow(trace))
+  if (!"founder.duration" %in% names(trace)) trace$founder.duration <- rep(0, nrow(trace))
   if (!length(trees) || is.null(names(trees)) || any(!grepl("^STATE_[0-9]+$", names(trees)))) {
     stop("Expected a BEAST tree trace with STATE_ labels in ", treeFile)
   }
@@ -294,8 +310,8 @@ main <- function(args) {
   data.table::setDTthreads(config$cores)
   # RWTY reads the number of processors from this global variable.
   assign("rwty.processors", config$cores, envir = .GlobalEnv)
-  run <- sub("\\.trees$", "", basename(config$trees[1]))
-  simulation <- readSimulation(findParameters(config, run))
+  simulation <- readSimulation(findParameters(config))
+  run <- simulation$name
   outDir <- file.path(config$output, run)
   dir.create(outDir, recursive = TRUE, showWarnings = FALSE)
   if (!dir.exists(outDir)) stop("Could not create output directory: ", outDir)
