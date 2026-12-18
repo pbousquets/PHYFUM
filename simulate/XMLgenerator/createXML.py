@@ -12,7 +12,7 @@ class createXML:
     This class builds the actual XML file
     """
 
-    def __init__(self, age: float = None, stemCells: int = 3, delta: float = 0.2, eta: float = 0.7, kappa: float = 50, mu: float = 0.1, gamma: float = 0.1, Lambda: float = 1, popSize = 1, normalize=False, four_rates: bool = False, nu: float = None, zeta: float = None, mrca_sampling: bool = False, no_lca: bool = False) -> None:
+    def __init__(self, age: float = None, stemCells: int = 3, delta: float = 0.2, eta: float = 0.7, kappa: float = 50, mu: float = 0.1, gamma: float = 0.1, Lambda: float = 1, popSize = 1, normalize=False, four_rates: bool = False, nu: float = None, zeta: float = None, mrca_sampling: bool = False, no_lca: bool = False, log_frequencies: bool = False) -> None:
         if not four_rates and (nu is not None or zeta is not None):
             raise ValueError("nu and zeta require four_rates=True")
         if age is None and not no_lca:
@@ -20,6 +20,7 @@ class createXML:
         if no_lca and mrca_sampling:
             raise ValueError("mrca_sampling requires a fixed LCA")
         self.no_lca = no_lca
+        self.log_frequencies = log_frequencies
         self.age = age
         self.mrcaSampling = mrca_sampling
         if not no_lca:
@@ -315,6 +316,10 @@ class createXML:
                     self.doc.stag("parameter", idref="constant.popSize")
                     self.doc.stag("parameter", idref="clock.rate")
                     self.doc.stag("coalescentLikelihood", idref="coalescent")
+
+                    if self.log_frequencies:
+                        with self.tag("statistic", name="equilibriumFrequencies"):
+                            self.doc.stag("flipflopModel", idref="flipflopSubstitutionModel")
 
                 self.newSection("write tree log to file")
                 with self.tag("logTree", id="treeFileLog", logEvery=f"{sampling}", nexusFormat="true", fileName=f"{output}.trees", sortTranslationTable="true"):

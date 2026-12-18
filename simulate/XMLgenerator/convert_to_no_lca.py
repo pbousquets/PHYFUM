@@ -42,7 +42,7 @@ def suffixed_name(name, suffix):
     return str(path.with_name(path.stem + suffix + path.suffix))
 
 
-def convert_tree(tree, suffix):
+def convert_tree(tree, suffix, log_frequencies=False):
     """Convert a parsed tree in place; reject unsupported or incomplete inputs."""
     if not suffix or "/" in suffix or "\\" in suffix:
         raise ValueError("--suffix must be nonempty and cannot contain path separators")
@@ -158,6 +158,16 @@ def convert_tree(tree, suffix):
                                      "Reflected root-height move between the oldest child and the fixed LCA")):
                 parents[element].remove(element)
 
+    if log_frequencies:
+        logs = root.findall("mcmc/log[@fileName]")
+        if len(logs) != 1 or not model.get("id"):
+            raise ValueError("--log-frequencies requires one MCMC file log and an identified flipflopModel")
+        log = logs[0]
+        # A fixed-LCA input generated with the option already contains this statistic.
+        if log.find("statistic[@name='equilibriumFrequencies']") is None:
+            statistic = ET.SubElement(log, "statistic", name="equilibriumFrequencies")
+            ET.SubElement(statistic, "flipflopModel", idref=model.get("id"))
+
     # fileName also occurs in MLE analysis readers: update those references together
     # with their log writers, so all stages continue to use the same suffixed files.
     for element in root.iter():
@@ -173,6 +183,8 @@ def main(argv=None):
     parser.add_argument("input_xml", type=Path, help="Existing fixed-LCA PHYFUM XML")
     parser.add_argument("output_xml", nargs="?", type=Path,
                         help="Exact output XML path (default: input with suffix before extension)")
+    parser.add_argument("--log-frequencies", action="store_true",
+                        help="Log the equilibrium probability of each niche state in the main log")
     parser.add_argument("--suffix", default="_noLCA",
                         help="Suffix for XML and analysis output filenames (default: _noLCA)")
     args = parser.parse_args(argv)
@@ -183,7 +195,7 @@ def main(argv=None):
         # Preserve comments, including commented alternative model configurations.
         tree = ET.parse(args.input_xml, parser=ET.XMLParser(
             target=CommentPreservingTreeBuilder()))
-        convert_tree(tree, args.suffix)
+        convert_tree(tree, args.suffix, args.log_frequencies)
         # Exclusive creation protects existing analyses and earlier conversion results.
         with output.open("xb") as stream:
             tree.write(stream, encoding="utf-8", xml_declaration=True)

@@ -41,6 +41,23 @@ class ConvertNoLCATest(unittest.TestCase):
                         node.set("fileName", node.get("fileName").replace("_noLCA.MLE.log", ".MLE_noLCA.log"))
                 self.assertEqual(*[structure(doc.getroot()) for doc in docs])
 
+    def test_frequency_logging(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "run"
+            for flags in (["--noLCA"], ["--age", "45"]):
+                result = CliRunner().invoke(main, [
+                    "--input", str(SCRIPT.with_name("test.csv")), "--output", str(path),
+                    "--log-frequencies", "--mle", *flags])
+                self.assertEqual(result.exit_code, 0, result.output)
+                tree = ET.parse(path.with_suffix(".xml"))
+                if "--age" in flags:
+                    convert_tree(tree, "_alt", log_frequencies=True)
+                stats = tree.findall(".//statistic[@name='equilibriumFrequencies']")
+                self.assertEqual(len(stats), 1)
+                self.assertIn(stats[0], tree.find("mcmc/log[@fileName]"))
+                self.assertEqual(stats[0].find("flipflopModel").get("idref"),
+                                 tree.find("flipflopModel").get("id"))
+
     def test_external_origin_and_custom_ids(self):
         tree = ET.parse(EXAMPLES / "sim1AbsoluteTrueSplitFission.xml")
         root = tree.getroot()
@@ -51,9 +68,11 @@ class ConvertNoLCATest(unittest.TestCase):
         ET.SubElement(stem, "parameter", idref=parameter.get("id"))
         for node in root.iter():
             for attr in ("id", "idref"):
-                if node.get(attr) in ("luca_branch", "constant.popSize", "treeLikelihood"):
+                if node.get(attr) in ("luca_branch", "constant.popSize", "treeLikelihood", "flipflopSubstitutionModel"):
                     node.set(attr, "custom." + node.get(attr))
-        convert_tree(tree, "_alt")
+        convert_tree(tree, "_alt", log_frequencies=True)
+        self.assertEqual(root.find("mcmc/log/statistic/flipflopModel").get("idref"),
+                         "custom.flipflopSubstitutionModel")
         self.assertEqual(root.find("flipflopTreeLikelihood").get("divisionModel"), "split")
         self.assertEqual(root.find("treeModel/newick").get("idref"), "startingTree")
         self.assertIsNotNone(root.find(".//logNormalPrior/parameter[@idref='custom.constant.popSize']"))
@@ -83,6 +102,7 @@ class ConvertNoLCATest(unittest.TestCase):
             subprocess.run(command, check=True, stdout=subprocess.PIPE)
             output = source.with_name("input_noLCA.xml")
             result = output.read_bytes()
+            self.assertNotIn(b"equilibriumFrequencies", result)
             self.assertIn(b"<!--", result)
             self.assertNotIn(b"cenancestor.methylatedProportion", result)
             self.assertIn(b"_noLCA.log", result)
@@ -91,5 +111,6 @@ class ConvertNoLCATest(unittest.TestCase):
             self.assertEqual(source.read_bytes(), original)
             self.assertEqual(output.read_bytes(), result)
             custom = source.with_name("custom.xml")
-            subprocess.run(command + [str(custom), "--suffix", "_alt"], check=True, stdout=subprocess.PIPE)
+            subprocess.run(command + [str(custom), "--suffix", "_alt", "--log-frequencies"], check=True, stdout=subprocess.PIPE)
             self.assertIn(b"_alt.log", custom.read_bytes())
+            self.assertIn(b"equilibriumFrequencies", custom.read_bytes())

@@ -5,6 +5,7 @@ import dr.evolution.datatype.AFsequence;
 import dr.evomodel.substmodel.FlipFlopModel;
 import dr.evomodel.substmodel.FrequencyModel;
 import dr.evomodelxml.substmodel.FlipFlopModelParser;
+import dr.inference.model.Statistic;
 import dr.inference.model.Parameter;
 import dr.inference.model.ParameterParser;
 import dr.xml.XMLObject;
@@ -94,6 +95,27 @@ public class TestFlipFlopFourRates extends TestCase {
                 assertEquals(4, legacy.getVariableCount());
                 assertProbabilitiesEqual(probabilities(explicit), probabilities(legacy));
             }
+        }
+    }
+
+    public void testEquilibriumFrequencyLog() {
+        Parameter mu = new Parameter.Default(0.3);
+        Parameter gamma = new Parameter.Default(0.2);
+        assertNull(model(mu, gamma, null, null, false, true).getStatistic("equilibriumFrequencies"));
+        FlipFlopModel model = model(mu, gamma, null, null, false, false);
+        Statistic pi = model.getStatistic("equilibriumFrequencies");
+        String[] labels = {"pi.k0.m0", "pi.k1.m0", "pi.k2.m0", "pi.k0.m1", "pi.k1.m1", "pi.k0.m2"};
+        assertEquals(labels.length, pi.getDimension());
+        probabilities(model);
+        double[] original = pi.getAttributeValue();
+        model.storeModelState();
+        mu.setParameterValue(0, 0.6);
+        probabilities(model);
+        assertTrue(Math.abs(original[0] - pi.getStatisticValue(0)) > 1e-6);
+        model.restoreModelState();
+        for (int i = 0; i < labels.length; i++) {
+            assertEquals(labels[i], pi.getDimensionName(i));
+            assertEquals(original[i], pi.getStatisticValue(i), TOLERANCE);
         }
     }
 

@@ -36,6 +36,7 @@ class CustomCommand(click.Command):
 
 
 @click.command(cls=CustomCommand)
+@click.option("--log-frequencies", cls=CustomOption, is_flag=True, help="Log equilibrium probabilities of niche states as pi.k<K>.m<M> in the main log.", help_group="Substitution model")
 @click.option("--noLCA", "no_lca", cls=CustomOption, is_flag=True, help="Use equilibrium frequencies at the MRCA without an origin branch.", help_group="Substitution model")
 @click.option("--age", cls=CustomOption, help="Sample age in years. Required unless --noLCA is used.", type=float, help_group="Inputs")
 @click.option("--input", cls=CustomOption, required=True, help="Methylation array beta values in CSV format", type=str, help_group="Inputs")
@@ -109,6 +110,7 @@ def main(
     zeta: float = None,
     mrca_sampling: bool = False,
     no_lca: bool = False,
+    log_frequencies: bool = False,
 ) -> None:
     if age is None and not no_lca:
         raise click.UsageError("--age is required unless --noLCA is used.")
@@ -128,7 +130,8 @@ def main(
 
     XMLfile = createXML(age=age, stemCells=stemCells, delta=delta, eta=eta, kappa=kappa,
                         mu=mu, gamma=gamma, Lambda=Lambda, popSize=popSize,
-                        four_rates=four_rates, nu=nu, zeta=zeta, mrca_sampling=mrca_sampling, no_lca=no_lca)
+                        four_rates=four_rates, nu=nu, zeta=zeta, mrca_sampling=mrca_sampling, no_lca=no_lca,
+                        log_frequencies=log_frequencies)
     XMLfile.addSamples(myobj)
     XMLfile.buildDoc(output, iterations=iterations, sampling=sampling, screenSampling=screenSampling,
                      mle=mle, mle_steps=mle_steps, mle_ss=mle_ss, mle_ps=mle_ps, hme=hme,

@@ -113,6 +113,22 @@ public class FlipFlopModel extends ComplexSubstitutionModel implements Likelihoo
         }
 
         generateStateVar();
+        if (!useFrequencyModel) {
+            // Read the same cached weights as the tree likelihood, including after rejection.
+            addStatistic(new Statistic.Abstract("equilibriumFrequencies") {
+                public int getDimension() {
+                    return stateCount;
+                }
+
+                public String getDimensionName(int i) {
+                    return "pi.k" + stateVar[i][0] + ".m" + stateVar[i][1];
+                }
+
+                public double getStatisticValue(int i) {
+                    return getFrequencyModel().getFrequency(i);
+                }
+            });
+        }
         updateMatrix = true;
     }
 
@@ -195,7 +211,7 @@ public class FlipFlopModel extends ComplexSubstitutionModel implements Likelihoo
 
     /**
      * This method will create a matrix with all possible cell states, for parameters k (one met allele) and m (both met alleles)
-     * For S=2, possible states are for (k,m): 0,0 0,1 0,2 1,0, 2,0 1,1
+     * For S=2, the order is (0,0), (1,0), (2,0), (0,1), (1,1), (0,2).
      **/
     public void generateStateVar(){
         int S = (int) stemCellParam.getParameterValue(0);

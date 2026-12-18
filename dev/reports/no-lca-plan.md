@@ -163,3 +163,25 @@ All 28 release examples completed 10-step strict BEAST runs after conversion
 with seed 12345. On `simulate/XMLgenerator/test.csv` with age 45, the converted
 `--mrca-sampling` analysis and direct `--noLCA` analysis produced identical
 log values at all 11 sampled states over 100 steps with that seed.
+
+## Logging equilibrium frequencies
+
+Add `--log-frequencies` to `methylationBetas2xml.py` or `convert_to_no_lca.py`
+to include one probability per niche state in the main MCMC log. Use a PHYFUM
+build with the `equilibriumFrequencies` statistic. Logging is off by default.
+The converter preserves an existing request for this statistic.
+
+Each column `pi.k<K>.m<M>` corresponds to K hemimethylated cells, M fully
+methylated cells and S − K − M unmethylated cells. The values are the stationary
+probabilities implied by the rates at that draw. In noLCA analyses these weight
+the MRCA partial likelihoods. In fixed-LCA analyses they describe substitution
+equilibrium independently of the origin weights. Site-specific posterior MRCA
+probabilities would also require the site data.
+
+For a same-seed check, run the tied and four-rate examples above with and without
+`--log-frequencies`, using separate output prefixes, 200 iterations and sampling
+every iteration. With seed 12345, all 201 draws had identical shared log values
+and trees within each pair. The same check passed for the fixed-LCA generator
+with age 45 and normal parsing. Across these frequency logs and a converted
+fixed-LCA example, every probability was nonnegative, every vector summed to
+one within 1e-10, and the largest absolute component of πQ was 1.31e-15.
