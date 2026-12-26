@@ -20,12 +20,12 @@ traceCalibration <- function(root, summaries, conflicts=FALSE){
   list(plans=plans,medians=fixed$details[param=="flipflop.lambda",.(id,fit,reference=median)])
 }
 
-# Read BEAST's state grid before removing the first 10 percent, retaining the cutoff state.
-readFixedChain <- function(path, burnin){
+# Read fixed or sampled BEAST logs, retaining the cutoff state and verifying the intended design.
+readFixedChain <- function(path, burnin, sampled=FALSE){
   log <- fread(path,skip="state\t",nThread=1)
   fields <- c("state","posterior","likelihood","treeModel.rootHeight","alignment.stemCells",
               "clock.rate","luca_height",unname(paramNames))
-  if("divisionModel" %in% names(log) || !all(fields %in% names(log)) || anyNA(log[,..fields]) ||
+  if(("divisionModel" %in% names(log))!=sampled || !all(fields %in% names(log)) || anyNA(log[,..fields]) ||
      !all(is.finite(as.matrix(log[,..fields]))) || any(diff(log$state)<0))
     stop("Invalid log or missing fields in ",path)
   if(any(log$clock.rate!=1 | log$luca_height!=45 |
@@ -45,10 +45,10 @@ stratifiedRows <- function(rows,n){
 }
 
 # Match by row before thinning. Every state identifier must agree, including repeated IDs.
-readTraceTrees <- function(path, log, rows){
+readTraceTrees <- function(path, log, rows, topologyOnly=FALSE){
   lines <- readLines(path,warn=FALSE)
   sel <- grep("^\\s*tree STATE_",lines)
-  states <- as.numeric(sub("^\\s*tree STATE_([0-9]+).*","\\1",lines[sel]))
+  states <- as.numeric(sub("^\\s*tree STATE_([0-9]+).*","\\1",lines[sel],perl=TRUE))
   if(length(states)!=nrow(log) || any(states!=log$state))
     stop("Log and tree states differ in ",path)
   # BEAST logs tips by integer. Read the NEXUS translation rather than assuming the order.
@@ -59,6 +59,12 @@ readTraceTrees <- function(path, log, rows){
   if(length(tips)!=5 || anyDuplicated(key) || !setequal(label,paste0("sim",1:5)))
     stop("Expected the five simulation taxa in ",path)
   x <- sub("^.*?=\\s*(\\[&R\\]\\s*)?","",lines[sel[rows]],perl=TRUE)
+  if(topologyOnly){
+    # Remove branch lengths before translating the single-digit tip codes in bulk.
+    if(!setequal(key,as.character(1:5))) stop("Unexpected tip codes in ",path)
+    x <- gsub(":[-+.0-9Ee]+","",x,perl=TRUE)
+    return(chartr(paste0(key,collapse=""),paste0(sub("^sim","",label),collapse=""),x))
+  }
   for(i in seq_along(key)) x <- gsub(paste0("([,(])",key[i],":"),paste0("\\1",label[i],":"),x)
   if(any(!startsWith(x,"(")) || any(!endsWith(x,";"))) stop("Unsupported tree in ",path)
   x

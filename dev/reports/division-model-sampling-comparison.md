@@ -4,11 +4,11 @@
 
 **MC3 reduced severe convergence problems when sampling the division model with six stem cells.** On the same 600 simulated datasets, 549 MC3 runs (91.5%) and 510 MCMC runs (85.0%) passed the Figure 3 diagnostic thresholds. The median minimum bulk ESS was essentially unchanged. The improvement was concentrated in the lower tail of ESS and in datasets where two chains produced very different division-model frequencies.
 
-**The archive changes what we can check.** It contains the fixed-model posterior trajectories. The sampled-model study still has only counts and summaries. Its counts establish that 833 MC3 chains and 789 MCMC chains out of 1,200 each changed recorded model at least once. The order of those changes is unavailable. In a separate three-cell experiment that held Split-double fixed, MCMC passed more often than MC3 (277 versus 250 of 300). The two designs answer different questions.
+**Typical mixing per run changed little, and MC3 took more time.** The 2,400 sampled-model histories showed 190,024 recorded changes with MCMC and 193,193 with MC3. For model indicators that varied in both seeds of both samplers, the median paired bulk ESS ratio was 1.004. MC3 took 2.08 times as long per matched dataset and delivered 48% as much indicator ESS per elapsed hour. The strongest improvement was in difficult datasets. For example, the two seeds disagreed strongly on tree topology in 19 MCMC runs and no MC3 runs.
 
 **A few cases explain most of the accuracy difference between samplers.** Among 494 datasets passing both screens, MC3 made eight more correct calls. Seven came from datasets where each sampler recorded only one model and the two samplers completely disagreed. The original five such cases were the ones also eligible for the three-method comparison. All seven passed both screens, so they explain none of the 39 additional passes.
 
-**With six cells, the most promising move changes the model, all four internal heights and λ together.** Across 168 close Cloning/Double-split and Double-split/Split-double comparisons, mean predicted acceptance rose from 20.1% for a model change alone to 56.3% with the height shift and 66.0% with both adjustments. The joint move also gave a plausible route out of four severe disagreements. These are conditional predictions from fixed-model posterior draws. Measuring gains in switching, ESS per unit cost or accuracy requires runs with the operator.
+**With six cells, the most promising move changes the model, all four internal heights and λ together.** Across 168 close Cloning/Double-split and Double-split/Split-double comparisons, mean predicted acceptance rose from 20.1% for a model change alone to 56.3% with the height shift and 66.0% with both adjustments. The sampled traces confirmed similar λ and stem shifts. A small replay from actual MCMC states gave 41–100% conditional acceptance toward the MC3 model in the four eligible severe disagreements. Measuring gains in switching, ESS per unit cost or accuracy requires runs with the operator.
 
 **At three cells, the predicted λ multiplier worked well for Cloning → Double-split and poorly for Double-split → Split-double.** For the latter pair, the calculation based on two stem cells sharing a parent overestimated both the λ reduction and the height shift. In the 11 primary comparisons of this pair, the extrapolated move gave 15.3% mean conditional acceptance versus 59.6% using the six-cell coefficients unchanged. Cloning or Budding generated all 11 datasets.
 
@@ -38,11 +38,11 @@ The Figure 3 comparison used four separate fixed-model fits for each dataset. We
 
 Every intersection was calculated separately for each generating model. An invalid fit for one generating model leaves the same rate combination and replicate under the other generating models eligible.
 
-The `divisionModels.tar.gz` archive covers all 16 generating-model × fixed-fit combinations at S = 6 and 14 at S = 3, with XMLs, run logs, trees and analysis exports. Its two `alt/runs_*_mc3` groups contain three-cell runs with Split-double fixed. There are no `divisionModelAveraged` paths. The archived parameter logs used below lack the selector column. The two `sampleDivisionModelTest/analysis_*.tar.gz` files contain posterior summaries, figures and MCC trees. We kept the following comparisons separate.
+The `divisionModels.tar.gz` archive covers all 16 generating-model × fixed-fit combinations at S = 6 and 14 at S = 3. Its two `alt/runs_*_mc3` groups contain three-cell runs with Split-double fixed. The separate files `runs_MCMC.tar.gz` and `runs_MC3.tar.gz` contain the six-cell sampled-model logs, trees and job outputs. The `sampleDivisionModelTest/analysis_*.tar.gz` files contain the corresponding summaries, figures and MCC trees. We kept the following comparisons separate.
 
 | Source | What we can measure |
 |---|---|
-| Six-cell sampled-model counts, 600 paired datasets | Model recovery, agreement across chains, presence or absence of recorded changes |
+| Six-cell sampled-model histories and summaries, 600 paired datasets | Recovery, switching, within-model estimates, topologies, elapsed time and a lower bound on exchanges |
 | Three-cell fixed Split-double logs, 300 paired datasets | Continuous-parameter mixing, convergence and elapsed time with and without coupling |
 | Six-cell fixed-model log and tree draws | Proposal acceptance probabilities conditional on model, plus checks on the seven conflicts |
 | Three-cell fixed-model log and tree draws | Test of the predicted dependence of λ and tree-height adjustments on stem-cell count |
@@ -106,7 +106,7 @@ If a retained chain contains more than one model, at least one adjacent pair of 
 
 Of the 44 additional MC3 chains showing any recorded change, 35 came from the 106 datasets with at least one failed run. In 20 MCMC runs both chains were constant at **different** models. This explains the gap between 173 runs with two constant chains and 153 runs with one pooled model. No MC3 run had that pattern.
 
-For a chain of length n with K occupied models and largest count m, the possible number of adjacent changes ranges from K − 1 to min(n − 1, 2(n − m)). Grouping equal states attains the lower bound. Alternating the most common state with other states, or interleaving all states if feasible, attains the upper bound. Summed over all chains, the counts allow anywhere from 1,540 to 4,193,358 changes for MCMC and 1,582 to 4,305,340 for MC3. We cannot recover switch rates, residence times, autocorrelation of model indicators or the role of temperature swaps from the counts.
+For a chain of length n with K occupied models and largest count m, the possible number of adjacent changes ranges from K − 1 to min(n − 1, 2(n − m)). The ordered traces below resolve this uncertainty at the recording interval.
 
 ### Dependence on the simulated rates
 
@@ -116,7 +116,100 @@ For a chain of length n with K occupied models and largest count m, the possible
 
 At the highest level (μ/λ = 0.10, γ/λ = 0.125), MC3 passed **52/60** and MCMC **31/60**. Chain MAP disagreements fell from 25 to 4 and TV above 0.5 from 22 to 0. This level accounted for 21 of the 39 net additional passes. Across the other 540 datasets MC3 still passed 497 versus 479 (+3.3 percentage points), and severe TV disagreements fell from 16 to 5.
 
-Across the 50 exact (λ, μ, γ) settings, MC3 had fewer failures at 24, the same number at 20 and more at 6. Dropping any one setting left a gain of 5.6–7.0 percentage points. These are descriptive comparisons over a balanced simulation grid. The highest-rate subgroup was identified while examining the results. We have no timing or heated-chain workload measurements from which to estimate efficiency per CPU-hour.
+Across the 50 exact (λ, μ, γ) settings, MC3 had fewer failures at 24, the same number at 20 and more at 6. Dropping any one setting left a gain of 5.6–7.0 percentage points. These are descriptive comparisons over a balanced simulation grid. The highest-rate subgroup was identified while examining the results.
+
+## Switching and mixing in the six-cell sampling runs
+
+**MC3 helped more chains explore alternative models. Once both samplers were moving, they usually accumulated about the same amount of information in a run.** The two MC3 jobs together took about twice as long as the two MCMC jobs on a matched dataset. These results apply to the archived configuration and hardware.
+
+### Matching the histories
+
+We matched the four jobs for each of the 600 datasets by generating model, simulation fields, XML basename and seed (666 or 999). All started in Cloning. Initial log likelihoods matched across samplers for the same seed. Each MC3 job used two coupled chains with `-mc3_temperatures 0.16`. We analyzed the cold trace from each independently seeded job.
+
+We retained states at or above 10% of each log's last state. Both methods logged every 75 iterations. The first retained state was 75,000. The last recorded states were 750,000 for MCMC and 749,925 for MC3. We checked the entire state sequence against the corresponding tree file before matching by row. All five named tips were present. The **21,601,200 retained rows** reproduced all four model counts for every seed.
+
+We recomputed pooled medians, R̂ and bulk ESS for λ, stem length and log likelihood. Maximum absolute discrepancies from the exports were below 5.1 × 10⁻¹¹ for medians and 1.2 × 10⁻¹⁰ for bulk ESS. The largest R̂ difference was 0.000016. None changed a threshold decision. We retained the original diagnostic screen throughout.
+
+### How often did the recorded model change?
+
+A change means that successive retained rows of one chain had different selectors. We counted both directions and summed the two independent seeds for a dataset. A change through a third model contributes two changes if that intermediate visit was logged. Multiple changes within 75 iterations can be invisible. We never joined the end of one seed to the beginning of the next.
+
+| Quantity | MCMC | MC3 |
+|---|---:|---:|
+| Adjacent intervals examined | 10,800,000 | 10,798,800 |
+| Recorded changes | 190,024 | 193,193 |
+| Changes per 1,000 intervals | 17.59 | 17.89 |
+| Median changes per dataset, all 600 | 34.5 | 34 |
+| Median, both passed (494) | 74.5 | 73 |
+| Median, at least one failed (106) | 2.5 | 5 |
+| Median, highest relative methylation rate (60) | 6 | 14 |
+| Median, close C/D and D/S comparisons (168) | 354.5 | 348 |
+
+MC3 recorded more changes on 255 datasets, fewer on 188 and the same number on 157. Among the 106 outside the paired screen, the corresponding counts were 59, 26 and 21. A small number of frequent switchers contributed heavily to the totals. The 90th percentile across datasets was 927 changes with MCMC and 955 with MC3.
+
+Cloning ↔ Double-split and Double-split ↔ Split-double together accounted for about 69% of all recorded changes in either sampler. The table counts both directions across all 600 datasets. More observations of a pair can reflect greater posterior support for both models.
+
+| Pair | MCMC | MC3 |
+|---|---:|---:|
+| Cloning ↔ Double-split | 73,054 | 74,469 |
+| Double-split ↔ Split-double | 57,224 | 58,926 |
+| Split-double ↔ Budding | 21,276 | 20,967 |
+| Cloning ↔ Split-double | 15,596 | 15,710 |
+| Double-split ↔ Budding | 13,125 | 13,537 |
+| Cloning ↔ Budding | 9,749 | 9,584 |
+
+One reason for rare changes is unequal posterior support. Under independent sampling with pooled model frequencies $p_m$, the probability of a change would be $1-\sum_m p_m^2$. For the 415 datasets where both samplers had a positive denominator, the median observed rate as a fraction of that benchmark was **3.64% for MCMC and 3.85% for MC3**. We pooled seeds for this calculation so two constant chains in opposite models score zero. This comparison cannot reveal missing posterior modes.
+
+We also measured stretches of consecutive rows with the same selector. Omitting each chain's initial and final stretches, which can extend outside the retained window, left 189,235 MCMC and 192,360 MC3 stretches. Both medians were eight recorded rows and both 90th percentiles were 59. Frequent switchers dominate this calculation. Counting each chain that changed at least once equally, the median **longest** observed stretch, including endpoints, was 663 rows for MCMC and 694 for MC3. These lengths describe persistence at the logging interval.
+
+### Indicator diagnostics and elapsed time
+
+For each dataset and model we formed one binary indicator per seed and computed rank-normalized split R̂ and bulk ESS with `rstan` only when both seeds varied. Integer selector codes have no meaningful ordering. Of 2,400 possible indicators per method, 1,070 qualified under MCMC and 1,134 under MC3. The others were absent from both seeds (941 and 958), fixed in both (153 and 161), variable in only one (189 and 147) or fixed at opposite binary values (47 and zero). An unchanging indicator provides no evidence of efficient sampling.
+
+The paired comparison below uses the **same 1,032 dataset–model combinations on 354 datasets**. For rates per hour we divided each two-seed ESS by the sum of the two sampler times in the job outputs. These times exclude subsequent tree analysis. Summed elapsed hours measure job duration, with no adjustment for the number of processors allocated.
+
+| Matched indicator diagnostic | MCMC | MC3 |
+|---|---:|---:|
+| Median lag-one autocorrelation | 0.945 | 0.941 |
+| Median bulk ESS | 404 | 407 |
+| Bulk ESS below 200 | 302 | 310 |
+| R̂ above 1.05 | 81 | 65 |
+| Bulk ESS below 200 among the 942 indicators where both runs passed | 222 | 237 |
+
+**The original screen could miss poorly mixing model probabilities.** Among the 494 jointly passing datasets, MCMC had at least one estimable indicator on 322 and MC3 on 328. **119 of those 322 MCMC runs and 132 of those 328 MC3 runs** had at least one estimable indicator outside the original thresholds. The sets of estimable indicators differ, so the table above is the matched comparison. We have left model recovery and the original filters unchanged.
+
+![Recorded changes, effective sample sizes and effective samples per hour in matched MCMC and MC3 runs](division-model-switching.png)
+
+*Each point is one dataset. The diagonal marks equality, with MC3 higher above the line. Axes show the original values on a log(1 + value) scale. In the two ESS panels the indicator is membership in the generating model, which varied in both seeds of both methods on 352 datasets. Points overlap, especially at zero changes.*
+
+The median summed elapsed times were **346.5 minutes for MCMC and 714.2 for MC3**. The median paired time ratio was 2.075. MC3 recorded more changes per elapsed hour on 51 datasets, fewer on 408 and tied on the remaining 141, where neither sampler changed. The following ratios compare MC3 with MCMC within each matched observation before taking medians.
+
+| Quantity | Matched observations | Bulk ESS ratio | Bulk ESS per elapsed hour ratio |
+|---|---:|---:|---:|
+| Model indicator | 1,032 | 1.004 | 0.476 |
+| Model indicator, both runs passed | 942 | 0.995 | 0.473 |
+| Model indicator, at least one failed | 90 | 1.377 | 0.679 |
+| Generating-model indicator | 352 | 1.005 | 0.477 |
+| λ | 600 | 0.994 | 0.476 |
+| Stem length | 600 | 1.003 | 0.482 |
+| Log likelihood | 600 | 1.020 | 0.493 |
+| Minimum across the original diagnostic series | 600 | 0.998 | 0.478 |
+
+We checked sensitivity to the simulation grid by first taking the median of the indicator ratios within each dataset, then resampling the 50 generating (λ, μ, γ) settings 2,000 times with replacement. Each sampled setting retained all its datasets and both methods. The central 95% of the resampled median ratios was 0.982–1.023 for indicator ESS and 0.467–0.489 for indicator ESS per hour. The mean change rate increased by 0.295 per 1,000 intervals (0.118–0.524). These ranges describe sensitivity to the settings represented in this grid.
+
+### What the operator and temperature records establish
+
+The [uniform integer operator](../../src/dr/inference/operators/UniformIntegerOperator.java) can draw the current model. With four equiprobable labels a quarter of proposals leave it unchanged in expectation. The job summaries gave median selector acceptance of 25.85% for MCMC and 25.87% for MC3. Even chains with a constant retained selector had medians of 25.23% and 25.08%. The reported fractions include burn-in and self-proposals. They cannot be read as model-switch probabilities. The MCMC operator files agreed with the job outputs and reported a median of 4,684 attempts. MC3 reported a probability without an attempt count.
+
+The MC3 jobs lack event-by-event swap logs. The [MC3 logger](../../src/dr/inference/mcmcmc/MCMCMC.java) brackets the score of the physical chain holding the cold temperature every 1,000 states. We verified the bracketed score against the accompanying cold posterior and matched the selector at all 270,000 retained states shared by this output and the parameter logs. With two chains, a change of bracket position implies an odd number of accepted exchanges. An unchanged position allows zero or an even number.
+
+- Across 808,800 retained 1,000-state windows, the cold position changed 2,772 times, a **lower bound** on accepted exchanges. At least one change occurred in 1,039 of 1,200 MC3 jobs, including 312 of the 367 with a constant retained selector.
+- The model differed between the two snapshots in 989 of 2,772 windows with different cold positions (35.7%) and 94,124 of 806,028 with the same position (11.7%). A local change can also occur within the window. This association cannot identify which move changed the model.
+- The [default exchange interval](../../src/dr/app/beast/BeastMain.java) was 100 iterations and the commands specified no override. The [runner](../../src/dr/inference/mcmcmc/MCMCMCRunner.java) completes each block before the [state logger](../../src/dr/inference/markovchain/MarkovChain.java) records the next block's first state. Of the 75-iteration MC3 intervals, 2,700,000 stayed within a block. They contained **48,048 changes** that required local model movement. The rate was 17.80 per 1,000 there and 17.92 in intervals crossing an exchange boundary. Applying the same time partition to MCMC gave 17.63 and 17.58. Most intervals include an exchange opportunity, but the aggregate rate differed little between the two types of interval.
+
+### Tree exploration
+
+We translated each five-tip tree by name and represented its rooted topology by its three nontrivial descendant clades, ignoring branch lengths and rotations. We compared the two seeds' topology frequencies by TV. **19 MCMC datasets and no MC3 datasets exceeded 0.5.** Three MCMC pairs shared no recorded topology. Of the 19, 17 were at the highest relative methylation rate, 16 also had model TV above 0.5 and 15 passed under MC3. All 19 had failed the original MCMC screen. This provides separate evidence that the advantage of coupling was concentrated in hard cases.
 
 ## An independent mixing check with Split-double fixed
 
@@ -140,7 +233,7 @@ The minimum bulk ESS had a 10th percentile of 276 under MCMC and 19 under MC3. L
 
 We computed the correlation between successive retained values within each seed, averaged the two correlations and then took the median across datasets. The largest improvement was for short-lag dependence in stem length. It did little for the parameter that most often failed, λ.
 
-The two jobs' summed elapsed times had a median of 54.6 minutes for MCMC and 62.9 for MC3. The median paired time ratio was 1.142. The corresponding ratio of minimum bulk ESS per summed elapsed minute was 0.866. Hardware allocation and CPU-hours were unavailable. These timings apply only to this fixed-model comparison. Stem-cell count, model selection and coupling configuration differ or are unverified across experiments, so the reversal in pass rates cannot be attributed to any one factor.
+The two jobs' summed elapsed times had a median of 54.6 minutes for MCMC and 62.9 for MC3. The median paired time ratio was 1.142. The corresponding ratio of minimum bulk ESS per summed elapsed minute was 0.866. Hardware allocation and CPU-hours were unavailable. These timings apply only to this fixed-model comparison. Both experiments used the same coupling settings. Stem-cell count and model selection differed together, so the reversal in pass rates cannot be attributed to either factor alone.
 
 ## Model recovery
 
@@ -206,6 +299,26 @@ For all seven conflicts we inspected the fixed-model chains for each sampler's w
 The exception was the first Cloning simulation. All three retained fixed Cloning chains gave median λ near 0.119 and median log likelihoods from 11,245.9 to 11,246.1. Their first and second halves were similarly low. The best of 27,003 retained draws scored 11,253.4. On the archived alignment under **Cloning**, the MC3 summary state with λ = 0.472 scored **13,990.6**, over 2,737 log units higher. The original fixed chains agreed in a poor region despite passing the screen. SS favored D. This fit merits a restart from the higher-density region before relying on its evidence estimate. A single high-likelihood state cannot establish integrated posterior odds.
 
 In the common comparison MC3 alone was correct 14 times and MCMC alone eight times. Removing the first five conflicts left **322 versus 321** correct out of 407. In the broader paired comparison removing all seven left **381 versus 380** out of 487. Among the 106 inputs where at least one sampler failed, MC3 had 82 correct votes versus 66.5 for MCMC. These sensitivity checks locate the difference in recovery primarily in the failures and extreme conflicts. All seven conflicts remain in the main results.
+
+### When did those seven disagreements arise?
+
+The sampled histories show that the differences were established early. **All 28 chains made their last recorded model change before the first retained state.** The latest was at 11,250 for MCMC and 54,600 for MC3. The largest change in median log likelihood between the first and second retained halves of any chain was 0.48. Increasing the burn-in cutoff alone would leave all 28 model calls unchanged.
+
+In nine of the 14 MC3 jobs, the 1,000-state window containing the last observed change also showed a change in which chain held the cold temperature. This included both seeds of cases 1 and 2. Even after burn-in, 10 of the 14 showed at least one change of cold position while the recorded model remained fixed. The snapshots cannot resolve the exact order of local moves and swaps.
+
+We compared pooled topology frequencies between samplers and reconstructed the four internal node ages of each retained tree. We sorted the ages from youngest to oldest since node identities can change with topology. The table gives MC3 minus MCMC differences between posterior medians, in years. The maximum discrepancy between the reconstructed and logged root heights was below $2\times10^{-14}$ years.
+
+| Case | λ, MCMC → MC3 | Topology TV | Youngest | Second | Third | Root |
+|---|---:|---:|---:|---:|---:|---:|
+| 1 | 0.459 → 0.472 | 0 | +0.42 | +0.65 | +0.65 | +0.65 |
+| 2 | 0.431 → 0.479 | 0.639 | +0.67 | +0.63 | +0.66 | +0.77 |
+| 3 | 1.312 → 1.253 | 0 | −0.29 | −0.24 | −0.39 | −0.39 |
+| 4 | 0.539 → 0.563 | 0 | −1.42 | −0.92 | −0.51 | −1.21 |
+| 5 | 0.063 → 0.956 | 0.367 | −0.20 | +6.47 | +33.52 | +35.21 |
+| 6 | 0.406 → 0.465 | 0.056 | +0.45 | +0.67 | +0.19 | −0.01 |
+| 7 | 0.399 → 0.555 | 0 | −1.84 | −0.98 | +1.54 | −0.36 |
+
+In cases 1, 2 and 3 several ages shifted by similar amounts, consistent with translating the internal nodes together. Only case 2 had a different most frequent rooted topology across samplers. In case 5, a uniform translation would miss the much larger shifts in the two oldest ages. The problem extends to the relative durations of internal branches.
 
 ## Parameter shifts and an operator to test
 
@@ -318,9 +431,20 @@ We recomputed every source log likelihood before interpreting the ratios. Fourte
 
 We checked the varying prior terms, height constraints and algebraic inverse on every draw. The λ and root proposal crossed a tree bound 174 times, the all-height shift 20 times and the full joint move 25 times. In a separate check we reconstructed two valid joint proposals per direction by changing the pendant branches in `ape` and replayed the reverse moves in new JVMs. The forward and reverse log ratios summed to zero within 6 × 10⁻¹⁰ for all eight.
 
-### What the sampled counts add
+### What happens when the sampling runs visit both models?
 
-In the 96 C/D comparisons, both independent chains recorded both models in 93 MCMC and 95 MC3 runs. That was true for all 72 D/S comparisons with both methods. Thus the main opportunity here is to increase movement between models already visited. Counts provide no direct evidence that those visits involved frequent transitions.
+In the 96 close C/D comparisons both independent seeds recorded both models on 93 MCMC and 95 MC3 datasets. Both seeds did so on all 72 D/S datasets with either sampler. Counting adjacent changes **between the designated models** in either direction, the medians per dataset were 206.5 and 193 for C/D and 288 and 296 for D/S, respectively. We excluded transitions involving a third model from these counts.
+
+To check the direction and size of the predicted shifts, we restricted each pair to datasets where both seeds of **both samplers** visited both models. We pooled retained draws by selector within each sampler. For each dataset we substituted the conditional medians of λ and stem length into the same formulas for $k$ and $b$ as in the fixed fits. The table compares medians across datasets. The fixed column gives the previous calibration restricted to this matched set.
+
+| Pair | Datasets | Fixed (k, b) | Sampled MCMC (k, b) | Sampled MC3 (k, b) |
+|---|---:|---:|---:|---:|
+| C → D | 93 | (0.968, 0.233) | (0.972, 0.243) | (0.971, 0.234) |
+| D → S | 72 | (0.956, 0.303) | (0.958, 0.309) | (0.959, 0.309) |
+
+Requiring 100 recorded draws per model in every seed retained 92 and 71 datasets. No median changed by more than 0.001. The sampled conditional distributions support the scale and sign of the shifts inferred from the fixed fits. These are differences between visited regions. They do not describe the change in a single accepted step.
+
+### Weighting the fixed-fit proposals by sampled frequencies
 
 We also weighted the two directions by each sampler's pooled frequency of the source model, renormalized within the pair. We still weighted datasets equally. With MCMC frequencies the selector, heights and joint means were 17.8%, 48.3% and 56.8%. With MC3 frequencies they were 17.9%, 48.0% and 56.5%. The advantage persists when starting more often from the dominant model. Both projections use the same fixed-model draws, so their small difference comes entirely from the weights.
 
@@ -335,9 +459,22 @@ None of the seven exclusive conflicts entered the close-pair analysis. Four invo
 | 3 | C → D | 72 | <10⁻⁹% | 49.6% | **77.5%** |
 | 6 | D → C | 48 | <10⁻⁹% | 51.3% | **68.7%** |
 
-These four cases give the clearest reason to try the operator. A direct selector change had negligible predicted acceptance in every case. Moving the internal nodes made the change plausible, and changing λ helped further in three. For all nine source chains in the table, median λ was within 1% and median log likelihood within 0.17 units of the corresponding MCMC summary. That agreement supports using these draws as proxies, although we cannot check whether the joint distributions or topologies matched. This test cannot establish whether the sampled chains would have escaped or how often they attempted these transitions.
+These four cases give the clearest reason to try the operator. A direct selector change had negligible predicted acceptance in every case. Moving the internal nodes made the change plausible, and changing λ helped further in three. For all nine source chains in the table, median λ was within 1% and median log likelihood within 0.17 units of the corresponding MCMC summary. We checked these projections directly on sampled states below.
 
 The reverse joint probabilities averaged below 0.003% in each case. Interpret the first row with particular care. All 72 reverse starting draws came from the poorly explored fixed Cloning region described above. The proposed shift crossed a tree bound for every one. They tell us little about the reverse move from the high-likelihood MC3 region. We passed the original log parameter strings to the evaluator for all four conflicts because that Cloning fit was sensitive to decimal conversion. All 480 source log likelihoods agreed within 2.2 × 10⁻⁶. Two auxiliary proposals (λ alone and λ with the root) produced undefined scores on eight of those Cloning draws. We omitted both auxiliary comparisons throughout this separate test. The three reported moves had defined scores or an explicit tree-bound rejection on every draw.
+
+### Small replay from the sampled states
+
+For the four C/D conflicts we repeated the existing test from **actual sampled states**. We took eight stratified draws from each of the 16 chains, including the tree at the same row and the original parameter strings. We kept the earlier calibration and evaluated 128 source states. The largest source log likelihood discrepancy was below $2\times10^{-6}$. We averaged the conditional acceptance probabilities over draws and seeds and kept the two directions separate.
+
+| Case | MCMC → MC3 model | Selector alone | + all heights | + λ and all heights | Reverse joint from MC3 |
+|---|---|---:|---:|---:|---:|
+| 1 | D → C | <10⁻⁹% | 100.0% | 100.0% | <0.001% |
+| 2 | D → C | <10⁻⁹% | 7.9% | 41.0% | <0.001% |
+| 3 | C → D | <10⁻⁹% | 37.4% | 67.6% | <0.001% |
+| 6 | D → C | <10⁻⁹% | 47.8% | 69.8% | <0.001% |
+
+The direction of the result agrees with the fixed draws, including case 1, where the reverse now starts from the high-likelihood MC3 region. Six joint proposals crossed a tree bound and contributed zero. Each cell uses just 16 draws. We used this as a check of the existing proposal and did no further tuning. None of these runs used the proposed operator.
 
 ## Predicting the joint move at a different stem-cell count
 
@@ -503,23 +640,46 @@ For C ↔ D the effect of adjusting λ varied with the generating model. At the 
 
 ### Implications for the operator
 
-At S = 3 we suggest starting a C → D pilot near $k=0.97$ and $b=0.15$. The close fits support a smaller height shift than at six cells. They give little reason to distinguish the predicted multiplier of 0.970 from 0.968. For D → S we suggest testing $b\approx0.25$ with λ unchanged and with $k=0.956$, retaining a selector-only move alongside the joint move. The predicted combination of 0.879 and 0.875 performed poorly even when we relaxed the screen.
+For a future S = 3 test in PHYFUM2 we suggest starting a C → D pilot near $k=0.97$ and $b=0.15$. The close fits support a smaller height shift than at six cells. They give little reason to distinguish the predicted multiplier of 0.970 from 0.968. For D → S we suggest testing $b\approx0.25$ with λ unchanged and with $k=0.956$, retaining a selector-only move alongside the joint move. The predicted combination of 0.879 and 0.875 performed poorly even when we relaxed the screen.
 
 The ancestry calculation explains why a large change might seem plausible at three cells. The likelihood replay shows how much that calculation misses for Split-double. Only two stem-cell counts have been examined, and the available D/S cases come from other generating models. These results identify candidates for a pilot. They cannot establish an optimal dependence on S or measure how often an MCMC or MC3 chain would switch models.
 
-## What remains for the sampled-model traces
+## Next test in PHYFUM2
 
-1. Match each sampler log and tree trace by simulation, seed and row, preserving repeated state IDs. Verify the four model counts after burn-in. Inspect the seven conflicts for persistent differences in λ, likelihood, topology and internal heights.
-2. Compute per-model indicator ESS and R̂ where estimable, flag constant chains separately and measure the recorded transition counts and residence times. Distinguish changes caused by temperature swaps from local changes when the swap records allow it. Thinned states cannot identify all accepted proposals.
-3. Compare the current selector operator, height translation and joint move in independent runs. Record actual changes by direction, swaps, indicator ESS per CPU-hour and accuracy on the full grid, including the high-rate settings. A proposal must preserve the original target and keep all four models reachable.
+The traces establish how often the recorded model changed and how well its posterior probability was estimated in the regions the chains visited. The open question is whether the proposed move improves exploration in a live chain. After migration, compare the current selector, the height translation and the joint move on matched inputs. Record proposed and accepted model changes separately from self-proposals and temperature exchanges, including the direction of each change. Compare indicator ESS per CPU-hour, model recovery and severe disagreements, keeping all four models reachable. The existing results provide a baseline for that experiment.
 
 ## Reproduction
 
-Run the [step-by-step driver](../../simulate/analysisScripts/divisionModelComparison/run.R) from the PHYFUM repository root. The first argument names the directory containing both study folders. The second is the output directory. The driver reads the study files without editing them. It writes the tables, figures and software versions to the output directory.
+### Sampled-model trajectories
+
+The [sampled-trace driver](../../simulate/analysisScripts/divisionModelComparison/runSampledTraces.R) is independent of the earlier likelihood experiments. It recreates the reference screens and calibration from the saved study exports, reads the two run archives after extraction and writes to `$results_dir/sampled-traces`. Run the following from the PHYFUM repository root. The two extracted archives together need about 12 GB of scratch space.
 
 ```bash
 study_root="$HOME/Documents/Ciencia/Postdoc/projects/flipFlop"
 results_dir="$(mktemp -d)"
+archives="$study_root/divisionModels/downloadtemp"
+traces="$(mktemp -d)"
+tar -xzf "$archives/runs_MCMC.tar.gz" -C "$traces"
+tar -xzf "$archives/runs_MC3.tar.gz" -C "$traces"
+Rscript --vanilla simulate/analysisScripts/divisionModelComparison/runSampledTraces.R \
+    "$study_root" "$traces" "$results_dir"
+```
+
+The three-argument command covers all sampled-trace diagnostics without running the PHYFUM likelihood. To include the 128-state conflict check, use the following command in place of the last command above. The fourth argument points to the `divisionModels` directory inside the mounted fixed-fit archive. With an existing mount, use its path and skip mounting and unmounting.
+
+```bash
+mount_dir="$(mktemp -d)"
+ratarmount -P 4 --index-file "$results_dir/archive.sqlite" "$archives/divisionModels.tar.gz" "$mount_dir"
+Rscript --vanilla simulate/analysisScripts/divisionModelComparison/runSampledTraces.R \
+    "$study_root" "$traces" "$results_dir" "$mount_dir/divisionModels"
+ratarmount -u "$mount_dir"
+```
+
+### Earlier summary and fixed-model analyses
+
+To reproduce the original summary comparison and [conditional mode analysis](../../simulate/analysisScripts/divisionModelComparison/run.R), define `study_root` and `results_dir` as above and run
+
+```bash
 Rscript --vanilla simulate/analysisScripts/divisionModelComparison/run.R \
     "$study_root" "$results_dir"
 ```
@@ -542,6 +702,7 @@ The runs used R 4.6.1, data.table 1.18.6.1, ggplot2 4.0.3, ape 5.8.1, ragg 1.5.2
 **Inputs relative to the study root**
 
 - `sampleDivisionModelTest/analysis_MCMC` and `sampleDivisionModelTest/analysis_MC3` each contain `analysis_S<model>_EdivisionModelAveraged/<run>/`. We used `<run>_divisionModel.csv` and `<run>_detailed.csv`, plus `<run>_MCC.tree` for the MC3 probe.
+- Extracted `divisionModels/downloadtemp/runs_{MCMC,MC3}.tar.gz` files contain `runs_<method>/runs_S<simulation>_EdivisionModelAveraged/{666,999}/` with paired `.log` and `.trees` files. We used the sibling `ologs/flipflopbeast_*.out` job files and the ordinary MCMC `.ops` files. The archive includes some failed TreeAnnotator calls after sampling. We used the complete tree histories for all topology and height calculations in this comparison.
 - `divisionModels/analyses/` contains `all_S<simulation>_E<fit>_Detailed.csv`, `all_S<simulation>_E<fit>_Summary.csv` and `mle_S<simulation>_E<fit>.csv` for each of the 16 combinations.
 - `divisionModels/simulatedData/{fission,split}/<simulation>/<simulation>.6cells.xml` supplies the alignments for the conditional probe.
 - Within the mounted archive, `divisionModels/runs_S<simulation>_E<fit>/<seed>/` contains fixed-model logs and trees. We used `data/xml_S<simulation>_Eidentity/` for the common alignment of each dataset at either stem-cell count and `analysis_*_ChainPick/` for retained seed lists. Only the three-cell mixing comparison pairs `runs_S{identity,split}_Esplit` with `alt/runs_S{identity,split}_Esplit_mc3`, including their `ologs` job outputs and corresponding `analysis_` folders.
@@ -558,6 +719,10 @@ The runs used R 4.6.1, data.table 1.18.6.1, ggplot2 4.0.3, ape 5.8.1, ragg 1.5.2
 | [Match draws and trees](../../simulate/analysisScripts/divisionModelComparison/traceInputs.R) | `trace-calibration.csv`, `draws.csv`, `draw-input.tsv` and `state-input.tsv` |
 | [Audit replay and summarize proposals](../../simulate/analysisScripts/divisionModelComparison/traceScores.R) | `conflict-*.csv`, `replay-checks.csv`, `precision-checks.csv`, `reverse-checks.csv`, `acceptance-*.csv`, `draw-output.tsv`, `state-output.tsv` and `division-model-acceptance.png` |
 | [Derive and test size-dependent coefficients](../../simulate/analysisScripts/divisionModelComparison/sizeTransfer.R) | `predictions.csv`, `coverage.csv`, `cohorts.csv`, `comparisons.csv`, `shifts.csv`, `plans.csv`, `terminal-*.csv`, `directions.csv`, `datasets.csv`, `acceptance.csv`, `acceptance-by-truth.csv`, `paired-gains.csv` and `division-model-size-transfer.png` |
+| [Read sampled jobs and check the four conflicts](../../simulate/analysisScripts/divisionModelComparison/sampledInputs.R) | `reference/`, `calibration.csv` and optional `replay/{chains,conflicts,replay-checks}.csv` |
+| [Reconstruct ordered histories](../../simulate/analysisScripts/divisionModelComparison/sampledMixing.R) | `chains.csv`, `visits.csv`, `edges.csv`, `trees.csv`, `indicators.csv`, `continuous.csv`, `conditional.csv`, `conflict-history.csv` and `conflict-heights.csv` |
+| [Pair the sampled runs](../../simulate/analysisScripts/divisionModelComparison/sampledSummary.R) | `sampled-runs.csv`, `switch-*.csv`, `residence.csv`, `indicator-*.csv`, `paired-indicators.csv`, `continuous-comparison.csv`, `topology-overlap.csv`, `conditional-shifts.csv`, `grid-sensitivity.csv` and `division-model-switching.png` |
+| [Recover cold-chain positions and exchange opportunities](../../simulate/analysisScripts/divisionModelComparison/sampledExchange.R) | `cold-history.csv`, `cold-summary.csv`, `exchange-intervals.csv` and `exchange-rates.csv` |
 
 The size test stores chain, draw and replay records in `CD/` (primary), `CDextra/` (additional close C/D pairs) and `DS/` (all close D/S pairs). In the acceptance tables, `bare` changes only the selector, `six` uses the unchanged six-cell coefficients, `theory` uses the extrapolation, `path` uses the direct additive change and `local` estimates both coefficients from the other three-cell settings. In combinations such as `localSixK`, the first term identifies the height shift and the second identifies the multiplier. A `Height` suffix leaves λ unchanged. Probabilities in these files range from zero to one.
 

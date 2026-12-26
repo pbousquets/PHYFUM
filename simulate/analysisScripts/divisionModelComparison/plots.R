@@ -108,3 +108,36 @@ plotSizeTransfer <- function(pairs,out){
   ggsave(file.path(out,"division-model-size-transfer.png"),p,device=ragg::agg_png,
          width=9.7,height=3.3,dpi=160,bg="white")
 }
+
+# Compare matched datasets on the same scale on both axes. Use the generating model
+# for one prespecified indicator per simulation. Each sampler has two independent jobs.
+plotSampledMixing <- function(sc,ic,out){
+  switch <- sc$datasets[cohort=="all",.(id,both,m=changes_MCMC,h=changes_MC3)]
+  actual <- ic$pairs[fit==truth]
+  ess <- actual[,.(id,both,m=bulk_MCMC,h=bulk_MC3)]
+  hourly <- actual[,.(id,both,m=60*bulk_MCMC/minutes_MCMC,h=60*bulk_MC3/minutes_MC3)]
+  panels <- list(switch,ess,hourly)
+  names(panels) <- paste0(c("Recorded changes","Indicator bulk ESS","Indicator ESS per hour"),
+                          "  (",vapply(panels,nrow,integer(1)),")")
+  z <- rbindlist(panels,idcol="panel")
+  z[,panel:=factor(panel,levels=names(panels))]
+  limits <- z[,.(v=c(0,max(m,h))),by=panel]
+  ticks <- c(0,1,10,100,1000,4000)
+  p <- ggplot(z,aes(m,h)) +
+    geom_blank(data=limits,aes(v,v)) +
+    geom_abline(slope=1,intercept=0,colour="#334851",linewidth=.5) +
+    geom_point(aes(colour=both),size=1.45,alpha=.72) +
+    facet_wrap(~panel,nrow=1,scales="free") +
+    scale_colour_manual(values=c("TRUE"="#007b80","FALSE"="#bd4f16"),
+                        breaks=c("TRUE","FALSE"),labels=c("Both passed","At least one failed")) +
+    scale_x_continuous(transform="log1p",breaks=ticks) +
+    scale_y_continuous(transform="log1p",breaks=ticks) +
+    labs(x="MCMC",y="MC3",colour="Original diagnostic screen") +
+    theme_minimal(base_size=11) +
+    theme(strip.text=element_text(face="bold",margin=margin(b=7)),
+          axis.text=element_text(colour="#243944"),panel.grid.minor=element_blank(),
+          panel.spacing=grid::unit(1.4,"lines"),legend.position="bottom",
+          plot.margin=margin(9,14,2,8))
+  ggsave(file.path(out,"division-model-switching.png"),p,device=ragg::agg_png,
+         width=11.1,height=4.15,dpi=160,bg="white")
+}

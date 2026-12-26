@@ -1,4 +1,4 @@
-# Compare the only matched MCMC and MC3 traces in the archive. These fits fix Split-double.
+# Compare the matched three-cell MCMC and MC3 traces with Split-double fixed.
 # The sampler outputs give elapsed times in different places and sometimes different units.
 elapsedMinutes <- function(path){
   lines <- trimws(readLines(path,warn=FALSE))
