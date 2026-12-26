@@ -8,7 +8,9 @@
 
 **A few cases explain most of the accuracy difference between samplers.** Among 494 datasets passing both screens, MC3 made eight more correct calls. Seven came from datasets where each sampler recorded only one model and the two samplers completely disagreed. The original five such cases were the ones also eligible for the three-method comparison. All seven passed both screens, so they explain none of the 39 additional passes.
 
-**The most promising move changes the model, all four internal heights and λ together.** Across 168 close Cloning/Double-split and Double-split/Split-double comparisons, mean predicted acceptance rose from 20.1% for a model change alone to 56.3% with the height shift and 66.0% with both adjustments. The joint move also gave a plausible route out of four severe disagreements. These are conditional predictions from fixed-model posterior draws. Measuring gains in switching, ESS per unit cost or accuracy requires runs with the operator.
+**With six cells, the most promising move changes the model, all four internal heights and λ together.** Across 168 close Cloning/Double-split and Double-split/Split-double comparisons, mean predicted acceptance rose from 20.1% for a model change alone to 56.3% with the height shift and 66.0% with both adjustments. The joint move also gave a plausible route out of four severe disagreements. These are conditional predictions from fixed-model posterior draws. Measuring gains in switching, ESS per unit cost or accuracy requires runs with the operator.
+
+**At three cells, the predicted λ multiplier worked well for Cloning → Double-split and poorly for Double-split → Split-double.** For the latter pair, the calculation based on two stem cells sharing a parent overestimated both the λ reduction and the height shift. In the 11 primary comparisons of this pair, the extrapolated move gave 15.3% mean conditional acceptance versus 59.6% using the six-cell coefficients unchanged. Cloning or Budding generated all 11 datasets.
 
 ## Datasets and comparisons
 
@@ -36,13 +38,14 @@ The Figure 3 comparison used four separate fixed-model fits for each dataset. We
 
 Every intersection was calculated separately for each generating model. An invalid fit for one generating model leaves the same rate combination and replicate under the other generating models eligible.
 
-The new `divisionModels.tar.gz` archive contains the 16 generating-model × fixed-fit combinations, their XMLs, run logs, trees and analysis exports. Its two `alt/runs_*_mc3` groups contain three-cell runs with Split-double fixed. There are no `divisionModelAveraged` paths. The archived parameter logs used below lack the selector column. The two `sampleDivisionModelTest/analysis_*.tar.gz` files contain posterior summaries, figures and MCC trees. We therefore kept three sources separate.
+The `divisionModels.tar.gz` archive covers all 16 generating-model × fixed-fit combinations at S = 6 and 14 at S = 3, with XMLs, run logs, trees and analysis exports. Its two `alt/runs_*_mc3` groups contain three-cell runs with Split-double fixed. There are no `divisionModelAveraged` paths. The archived parameter logs used below lack the selector column. The two `sampleDivisionModelTest/analysis_*.tar.gz` files contain posterior summaries, figures and MCC trees. We kept the following comparisons separate.
 
 | Source | What we can measure |
 |---|---|
 | Six-cell sampled-model counts, 600 paired datasets | Model recovery, agreement across chains, presence or absence of recorded changes |
 | Three-cell fixed Split-double logs, 300 paired datasets | Continuous-parameter mixing, convergence and elapsed time with and without coupling |
 | Six-cell fixed-model log and tree draws | Proposal acceptance probabilities conditional on model, plus checks on the seven conflicts |
+| Three-cell fixed-model log and tree draws | Test of the predicted dependence of λ and tree-height adjustments on stem-cell count |
 
 ## Convergence and chain agreement
 
@@ -336,6 +339,174 @@ These four cases give the clearest reason to try the operator. A direct selector
 
 The reverse joint probabilities averaged below 0.003% in each case. Interpret the first row with particular care. All 72 reverse starting draws came from the poorly explored fixed Cloning region described above. The proposed shift crossed a tree bound for every one. They tell us little about the reverse move from the high-likelihood MC3 region. We passed the original log parameter strings to the evaluator for all four conflicts because that Cloning fit was sensitive to decimal conversion. All 480 source log likelihoods agreed within 2.2 × 10⁻⁶. Two auxiliary proposals (λ alone and λ with the root) produced undefined scores on eight of those Cloning draws. We omitted both auxiliary comparisons throughout this separate test. The three reported moves had defined scores or an explicit tree-bound rejection on every draw.
 
+## Predicting the joint move at a different stem-cell count
+
+**Can we predict the change in λ and tree heights from S?** The replacement process depends on both λ and S. Division also changes how many parental lineages survive. Both effects get smaller as S increases at fixed λ. We compared them using the ancestry of two distinct stem cells sampled from one daughter crypt. This gives an exact calculation for that pair and a testable approximation for the operator.
+
+### A pair of stem cells along a branch
+
+In the equations S is the stem-cell count. In model pairs such as D/S, the code S denotes Split-double. Under the [unnormalized PHYFUM generator](../../src/dr/evomodel/substmodel/FlipFlopModel.java), a cell copies another cell at rate λ and its source is uniform among the other S − 1 cells. Looking backwards, either member of a pair can be the copy of the other. The rate at which the pair first shares an ancestor is therefore
+
+$$
+\rho=\frac{2\lambda}{S-1},\qquad
+P(\text{still distinct after time }t)=e^{-\rho t}.
+$$
+
+Replacement by a third cell changes the identity of a lineage but leaves two distinct lineages with the same instantaneous coalescence rate. This is a pairwise measure of the loss of diversity during a sweep. It differs from the time to fixation of an entire niche. Methylation changes affect the observed states and leave this ancestry calculation unchanged.
+
+### A pair at division
+
+Let $n_i$ be the number of descendants of parental cell $i$ in the selected daughter immediately after division. We can count ordered pairs of distinct cells. There are $S(S-1)$ choices, of which $\sum_i n_i(n_i-1)$ share a parent. Write $q_M$ for the expected fraction sharing a parent under division model $M$, averaging over the two daughters.
+
+| Model | Calculation | $q_M$ |
+|---|---|---:|
+| Cloning | Each parent contributes one copy per daughter. | $0$ |
+| [Double-split](../../src/dr/evomodel/treelikelihood/FissionCenancestorLikelihoodCore.java) | Each parent doubles before the random partition. Given the first cell, exactly one of the other $2S-1$ cells in the doubled pool is its twin. | $1/(2S-1)$ |
+| [Split-double](../../src/dr/evomodel/treelikelihood/SplitFissionCenancestorLikelihoodCore.java), even S | Each daughter has $S/2$ parents contributing two copies each. Each first cell has one twin among its $S-1$ possible partners. | $1/(S-1)$ |
+| Split-double, odd S | The two daughters start with unequal shares, double, then lose or gain one cell to reach S. | $(S+1)/[S(S-1)]$ |
+
+For odd S, the larger side has one singleton and $(S-1)/2$ pairs after losing one copy. It contributes $S-1$ ordered pairs with the same parent. The smaller side has one triplet and $(S-3)/2$ pairs after duplicating one extra cell. It contributes $6+(S-3)=S+3$. Averaging gives $S+1$ pairs. At S = 3 the two offspring count patterns are $(2,1)$ and $(3)$, with probabilities of common parentage $1/3$ and $1$. Their mean is **2/3**.
+
+We checked these probabilities against the actual pruning kernels. We marked one parental cell as hemimethylated, set the other cells to unmethylated and used identity transition matrices. If a daughter contains $j$ marked copies, its contribution is $j(j-1)/[S(S-1)]$. Summing over possible daughter states and multiplying by S possible marked parents recovered the three probabilities to within $10^{-12}$ at S = 3.
+
+### From pair ancestry to the height shift
+
+Survival through a branch and one division has probability $e^{-\rho t}(1-q_M)$. Suppose the proposed destination B loses more lineages at division than the source A. Holding λ fixed, we can compensate by shortening the branch by $\Delta t$. Equating the two survival probabilities gives
+
+$$
+e^{-\rho t}(1-q_A)=e^{-\rho(t-\Delta t)}(1-q_B)
+\quad\Longrightarrow\quad
+\Delta t=\frac{b_{AB}(S)}{\lambda},
+\qquad
+b_{AB}(S)=\frac{S-1}{2}\log\frac{1-q_A}{1-q_B}.
+$$
+
+The quantity $b_{AB}$ is the additional loss of pair diversity at a division expressed in units of λ times branch duration. With λ unchanged, translating all internal heights down by $b_{AB}/\lambda$ shortens each terminal branch by this amount. Once λ also changes, we use the geometric mean $\sqrt{\lambda\lambda'}$ in the denominator as in the reversible proposal above. This is a symmetric extension of the one-branch calculation.
+
+| Stem cells | $b$ for Cloning → Double-split | $b$ for Double-split → Split-double |
+|---:|---:|---:|
+| 3 | 0.223 | 0.875 |
+| 4 | 0.231 | 0.377 |
+| 5 | 0.236 | 0.478 |
+| 6 | 0.238 | 0.320 |
+| 8 | 0.241 | 0.298 |
+| 12 | 0.244 | 0.280 |
+| Large-S limit | 0.250 | 0.250 |
+| Six-cell empirical calibration | 0.233 | 0.303 |
+
+For large S, the difference in $q$ between either pair of neighboring models is about $1/(2S)$. Using $\log(1-q)\approx -q$ cancels the leading S dependence against $(S-1)/2$. The finite-S correction is largest for the odd split at S = 3. The close agreement at S = 6 motivated the test below. We had already seen those empirical estimates when we developed the argument.
+
+### From pair ancestry to a λ multiplier
+
+For a path of fixed total duration $T$ that crosses $d$ divisions, the probability of keeping the two lineages distinct all the way back is $e^{-2\lambda T/(S-1)}(1-q_M)^d$. A translation of all node heights leaves the duration from the 45-year origin to the tips unchanged. Equating the log probabilities for two models gives
+
+$$
+-\frac{2\lambda T}{S-1}+d\log(1-q_A)
+=-\frac{2\lambda' T}{S-1}+d\log(1-q_B),
+$$
+
+$$
+\lambda'=\lambda-\frac{d\,b_{AB}(S)}{T},
+\qquad
+k_{\mathrm{path}}=\frac{\lambda'}{\lambda}
+=1-\frac{d\,b_{AB}(S)}{\lambda T}.
+$$
+
+We tested two ways to use this expression.
+
+1. **Direct path calculation.** We counted the divisions on each of the five paths, including the root, and used their mean for $d$. This matches the mean log survival across paths. At $T=45$ the rate change is additive. The reverse adds back the same amount because topology is unchanged. The Jacobian is one. A nonpositive proposed rate or invalid tree gives zero acceptance.
+2. **Transfer of the six-cell calibration.** If the effective $d/(\lambda T)$ is comparable across experiments, the fractional reduction in λ should scale with the theoretical $b$. We therefore fixed the six-cell multipliers at 0.968 and 0.956 and predicted
+
+$$
+k_{\mathrm{pred}}(S)=1-[1-k(6)]\frac{b_{AB}(S)}{b_{AB}(6)}.
+$$
+
+The denominator here is the **theoretical** six-cell coefficient. At three cells the probabilities of staying distinct at division are 1 for Cloning, 4/5 for Double-split and 1/3 for Split-double. For C → D this gives $b=\log(5/4)$ and $k_{\mathrm{pred}}=1-0.032\log(5/4)/[2.5\log(11/10)]\approx0.970$. For D → S it gives $b=\log(12/5)$ and $k_{\mathrm{pred}}=1-0.044\log(12/5)/[2.5\log(25/22)]\approx0.879$. This version has a fixed multiplier for each pair and S. The reverse uses its reciprocal and the log ratio includes the log Jacobian as before.
+
+Neither calculation determines the optimal proposal for the full likelihood. Within-daughter ancestry captures only one feature of division. For example, a cell from each of the two daughters can share a parent under Double-split, whereas Split-double assigns disjoint sets of parents to the daughters. The pair calculation also omits when methylation changes arose, the distribution of tip measurements and the priors on rate and tree times. The ancestry calculation alone gives no reason to expect the same multiplier across different branch lengths and switching rates.
+
+## Testing the predictions with three stem cells
+
+**The multiplier transferred well for Cloning → Double-split. For Double-split → Split-double the predicted changes in both λ and height were too large.** This comparison holds out all S = 3 data from the two proposed scaling rules. It uses the original fixed-model runs, independently of the three-cell comparison of MCMC with MC3 above.
+
+### Which comparisons were possible?
+
+We matched fixed fits by the generating model and the same eleven simulation fields as for S = 6. We retained three-cell datasets for this test and applied the same convergence thresholds. Our **primary** comparison required all four fits to pass, the two models under test to rank first and second by stepping-stone evidence and their log evidence gap to be at most ln(10). Only fixed runs are available at S = 3, so there was no additional sampled-model screen.
+
+For a **wider** comparison, we required both tested fits to pass and their gap to be at most ln(10), regardless of the rank or availability of the other fits. This includes the primary cases. Two models that both have little support can be close by this definition.
+
+| Pair | Matched | Both fits pass | Wider close pairs | Primary close pairs | Generating models in primary set |
+|---|---:|---:|---:|---:|---|
+| Cloning / Double-split | 450 | 450 | 341 | 84 | 72 Cloning, 12 Budding |
+| Double-split / Split-double | 300 | 275 | 40 | 11 | 3 Cloning, 8 Budding |
+
+The archive lacks S = 3 Split-double fits for data generated by Double-split and Double-split fits for data generated by Split-double. This prevents a direct test of **D ↔ S on data generated by either D or S**. It also excludes simulated D from the primary C/D comparison. The wider C/D set adds 122 simulated D cases. The two wider comparisons cover 342 distinct datasets, with 39 contributing both pairs. We report the pairs separately.
+
+### Did the fixed fits move as predicted?
+
+For each comparison A → B we computed $k_{\mathrm{obs}}=\tilde\lambda_B/\tilde\lambda_A$ and $b_{\mathrm{obs}}=(\tilde s_B-\tilde s_A)\sqrt{\tilde\lambda_A\tilde\lambda_B}$ from the two posterior medians of λ and stem length $s$. These describe typical shifts between fits. We tested the effect on acceptance separately.
+
+| Primary comparison | Predicted k | Observed k, median (middle 50%) | Predicted b | Observed b, median (middle 50%) |
+|---|---:|---:|---:|---:|
+| C → D | 0.970 | 0.968 (0.949–0.976) | 0.223 | 0.152 (0.135–0.169) |
+| D → S | 0.879 | 0.984 (0.906–0.992) | 0.875 | 0.249 (0.218–0.319) |
+
+For C → D, λ fell in 82/84 cases and the stem length increased in 83/84. The predicted k was close to the median, but the unchanged six-cell k of 0.968 was equally close. Median absolute errors were 0.0123 and 0.0125, respectively. The theoretical height coefficient was about 47% larger than the observed median.
+
+For D → S, λ fell and stem length increased in all 11 cases. The predicted 12.1% reduction in λ exceeded the observed median reduction of 1.6%. The median absolute error in k was 0.105, compared with 0.037 using the six-cell multiplier. The predicted height coefficient was 3.5 times the observed median and exceeded all 11 estimates. The wider set gave similar median $(k,b)$ values of (0.970, 0.152) for C → D and (0.963, 0.241) for D → S.
+
+The direct path formula implied median multipliers of 0.987 for C → D and 0.953 for D → S. For this summary we used the mean path depth across draws of the source fit and its median λ. The actual proposal below uses the depth and λ of each draw.
+
+The derivation concerns a daughter branch, whereas the six-cell calibration used the stem. As a direct check, we matched the five tips by name across fits, allowing the topology to change. At each tip we subtracted the median terminal length under B from that under A, using the sampled trees described below. We multiplied by the geometric mean of the two fitted λ medians and took the median across tips for each dataset. The resulting coefficients had medians of **0.158 for C → D and 0.321 for D → S** in the primary set. The theory overestimated the shift in 78/84 and 11/11 cases, respectively. All 40 D/S comparisons in the wider set also fell below the prediction of 0.875.
+
+The qualification about **close** fits matters. In the 235 passing D/S comparisons outside the evidence cutoff, median k was 0.029, median b was 3.16 and the median absolute log evidence gap was 277.3. The median stem length was 17.6 years for D and 42.2 for S, close to the 45-year limit in the latter. A single small adjustment cannot describe both this group and the competitive fits. The summaries alone cannot establish whether such distant fits explored the relevant posterior regions.
+
+### Did the proposed moves land in well-supported states?
+
+We sampled 24 draws per retained chain using the same stratification, burn-in, chain selection and tree matching as for S = 6. Each model used the ten states for S = 3. We evaluated all candidates from the same source draw with the original logged parameter strings. We used equal weights for chains within a direction, directions within a dataset and datasets within a pair. Invalid proposals contributed zero.
+
+The primary set contributed 11,136 evaluations per candidate. The wider set, including the primary set, covered 49 generating rate triples and contributed 41,832 evaluations per candidate. We counted a chain again when it supplied draws for both model pairs. The 1,665 distinct chain logs reproduced the pooled λ and stem medians of all 723 fixed fits to within $10^{-12}$. The largest absolute difference between the recomputed and logged source log likelihoods was $1.62\times10^{-9}$ in the primary set and $4.81\times10^{-7}$ in the wider set.
+
+As a benchmark we also estimated the two coefficients from the **other S = 3 rate settings**. We trained on primary comparisons of the same pair, excluding every replicate and generating model at the test triple. For each primary case that left 80–83 C/D or 10 D/S training cases. This calibration measures how much the proposal could improve with three-cell data. It is separate from the predictions made with six-cell coefficients.
+
+| Mean conditional acceptance in the primary set | C ↔ D, 84 datasets | D ↔ S, 11 datasets |
+|---|---:|---:|
+| Selector alone | 41.0% | 48.3% |
+| Both S = 6 coefficients unchanged | 63.4% | 59.6% |
+| Direct additive path change and theoretical height shift | 65.7% | 18.3% |
+| Predicted multiplier and theoretical height shift | **65.5%** | **15.3%** |
+| Both coefficients estimated from other S = 3 settings | 71.1% | 60.8% |
+
+For C ↔ D the predicted joint move beat the selector in both directions on 73/84 datasets. It improved the dataset mean over the original six-cell move in 82/84 cases. For D ↔ S the original six-cell proposal beat the prediction in **both directions in every case**. Tree bounds account for only 4 of 1,056 attempted D/S changes and 51 of 10,080 C/D changes under the prediction.
+
+![Mean conditional acceptance for combinations of rate and height adjustments at three stem cells](division-model-size-transfer.png)
+
+*Every cell includes a model change. Read across a row to change only the height coefficient and down a column to change only the λ multiplier. “Theory” uses the coalescence calculation. “S = 3 fit” uses the height coefficient estimated from other rate settings. The bottom left cell of each panel is the proposed transfer and the center is the original six-cell proposal.*
+
+For C ↔ D, reducing the height coefficient to the three-cell estimate raised acceptance from 65.5% to 71.3% with the predicted multiplier. At this same height shift, the six-cell multiplier gave 71.2%. Changing how we scale λ had little effect here.
+
+For D ↔ S, keeping λ unchanged with the theoretical height shift still gave just 18.4%. Replacing that shift with the three-cell estimate gave 60.6%. At the latter height shift the predicted multiplier reduced acceptance to 47.9%, while the six-cell multiplier gave 61.6%. The direct path calculation combined with the fitted height shift gave 60.7%. **The height shift accounted for most of the failure. The proposed λ reduction also hurt when we controlled for height.**
+
+We resampled whole rate triples 2,000 times with fixed calibrations. Replacing the six-cell coefficients with the prediction changed mean acceptance by +2.1 percentage points for C/D (central 95% of resampled gains +1.8 to +2.4) and −44.3 points for D/S (−54.8 to −31.8). At the fitted three-cell height shift, changing only the six-cell multiplier to the predicted one gave +0.12 points (−0.03 to +0.29) and −13.7 points (−23.1 to −3.4), respectively. The primary D/S result covers only 11 rate settings.
+
+### Does the conclusion depend on requiring all four fits?
+
+The wider screen gave the same ordering of the four proposals below. Each entry is the mean conditional acceptance across datasets, averaging both directions. The second row isolates the simulations generated by Double-split, which could enter only the wider screen.
+
+| Wider comparison | Datasets | Selector alone | S = 6 coefficients | Predicted coefficients | Estimated from other S = 3 settings |
+|---|---:|---:|---:|---:|---:|
+| C ↔ D | 341 | 50.2% | 65.8% | 67.5% | 72.1% |
+| C ↔ D, generated by D | 122 | 45.1% | 66.2% | 68.0% | 73.1% |
+| D ↔ S | 40 | 48.7% | 57.7% | 11.1% | 60.5% |
+
+For C ↔ D the effect of adjusting λ varied with the generating model. At the fitted three-cell height shift, applying the predicted multiplier raised acceptance from 71.0% to 73.3% on data generated by Double-split. It lowered acceptance from 73.6% to 71.7% on data generated by Budding. For D ↔ S the unchanged six-cell proposal beat the extrapolation **in both directions on all 40 datasets**.
+
+### Implications for the operator
+
+At S = 3 we suggest starting a C → D pilot near $k=0.97$ and $b=0.15$. The close fits support a smaller height shift than at six cells. They give little reason to distinguish the predicted multiplier of 0.970 from 0.968. For D → S we suggest testing $b\approx0.25$ with λ unchanged and with $k=0.956$, retaining a selector-only move alongside the joint move. The predicted combination of 0.879 and 0.875 performed poorly even when we relaxed the screen.
+
+The ancestry calculation explains why a large change might seem plausible at three cells. The likelihood replay shows how much that calculation misses for Split-double. Only two stem-cell counts have been examined, and the available D/S cases come from other generating models. These results identify candidates for a pilot. They cannot establish an optimal dependence on S or measure how often an MCMC or MC3 chain would switch models.
+
 ## What remains for the sampled-model traces
 
 1. Match each sampler log and tree trace by simulation, seed and row, preserving repeated state IDs. Verify the four model counts after burn-in. Inspect the seven conflicts for persistent differences in λ, likelihood, topology and internal heights.
@@ -353,13 +524,15 @@ Rscript --vanilla simulate/analysisScripts/divisionModelComparison/run.R \
     "$study_root" "$results_dir"
 ```
 
-Then run the [trace analysis](../../simulate/analysisScripts/divisionModelComparison/runTraces.R) in the same shell. For an existing mount, supply its inner `divisionModels` directory and skip the mount and unmount steps. The trace driver consumes the summary outputs and writes into `$results_dir/traces`. It fixes the sampling and resampling seeds separately.
+Then run the [trace analysis](../../simulate/analysisScripts/divisionModelComparison/runTraces.R) and the [three-cell prediction test](../../simulate/analysisScripts/divisionModelComparison/runSizeTransfer.R) in the same shell. For an existing mount, supply its inner `divisionModels` directory and skip the mount and unmount steps. The trace analysis consumes the summary outputs and writes into `$results_dir/traces`. The prediction test reads the fixed-model inputs directly and writes into `$results_dir/size-transfer`. To repeat only the prediction test, define the two shell variables above and skip both `run.R` and `runTraces.R`.
 
 ```bash
 archive="$study_root/divisionModels/downloadtemp/divisionModels.tar.gz"
 mount_dir="$(mktemp -d)"
 ratarmount -P 4 --index-file "$results_dir/archive.sqlite" "$archive" "$mount_dir"
 Rscript --vanilla simulate/analysisScripts/divisionModelComparison/runTraces.R \
+    "$study_root" "$mount_dir/divisionModels" "$results_dir"
+Rscript --vanilla simulate/analysisScripts/divisionModelComparison/runSizeTransfer.R \
     "$study_root" "$mount_dir/divisionModels" "$results_dir"
 ratarmount -u "$mount_dir"
 ```
@@ -371,7 +544,7 @@ The runs used R 4.6.1, data.table 1.18.6.1, ggplot2 4.0.3, ape 5.8.1, ragg 1.5.2
 - `sampleDivisionModelTest/analysis_MCMC` and `sampleDivisionModelTest/analysis_MC3` each contain `analysis_S<model>_EdivisionModelAveraged/<run>/`. We used `<run>_divisionModel.csv` and `<run>_detailed.csv`, plus `<run>_MCC.tree` for the MC3 probe.
 - `divisionModels/analyses/` contains `all_S<simulation>_E<fit>_Detailed.csv`, `all_S<simulation>_E<fit>_Summary.csv` and `mle_S<simulation>_E<fit>.csv` for each of the 16 combinations.
 - `divisionModels/simulatedData/{fission,split}/<simulation>/<simulation>.6cells.xml` supplies the alignments for the conditional probe.
-- Within the mounted archive, `divisionModels/runs_S<simulation>_E<fit>/<seed>/` contains fixed-model logs and trees. We used `data/xml_S<simulation>_Eidentity/` for the common alignment of each six-cell dataset and `analysis_*_ChainPick/` for retained seed lists. The three-cell comparison pairs `runs_S{identity,split}_Esplit` with `alt/runs_S{identity,split}_Esplit_mc3`, including their `ologs` job outputs and corresponding `analysis_` folders.
+- Within the mounted archive, `divisionModels/runs_S<simulation>_E<fit>/<seed>/` contains fixed-model logs and trees. We used `data/xml_S<simulation>_Eidentity/` for the common alignment of each dataset at either stem-cell count and `analysis_*_ChainPick/` for retained seed lists. Only the three-cell mixing comparison pairs `runs_S{identity,split}_Esplit` with `alt/runs_S{identity,split}_Esplit_mc3`, including their `ologs` job outputs and corresponding `analysis_` folders.
 
 | Reusable code | Main output files |
 |---|---|
@@ -384,6 +557,9 @@ The runs used R 4.6.1, data.table 1.18.6.1, ggplot2 4.0.3, ape 5.8.1, ragg 1.5.2
 | [Check switching bounds and fixed-model mixing](../../simulate/analysisScripts/divisionModelComparison/fixedMixing.R) | `switch-bounds.csv`, `switch-summary.csv`, `pair-visits.csv`, `pair-visit-summary.csv` and `three-cell-*.csv` |
 | [Match draws and trees](../../simulate/analysisScripts/divisionModelComparison/traceInputs.R) | `trace-calibration.csv`, `draws.csv`, `draw-input.tsv` and `state-input.tsv` |
 | [Audit replay and summarize proposals](../../simulate/analysisScripts/divisionModelComparison/traceScores.R) | `conflict-*.csv`, `replay-checks.csv`, `precision-checks.csv`, `reverse-checks.csv`, `acceptance-*.csv`, `draw-output.tsv`, `state-output.tsv` and `division-model-acceptance.png` |
+| [Derive and test size-dependent coefficients](../../simulate/analysisScripts/divisionModelComparison/sizeTransfer.R) | `predictions.csv`, `coverage.csv`, `cohorts.csv`, `comparisons.csv`, `shifts.csv`, `plans.csv`, `terminal-*.csv`, `directions.csv`, `datasets.csv`, `acceptance.csv`, `acceptance-by-truth.csv`, `paired-gains.csv` and `division-model-size-transfer.png` |
+
+The size test stores chain, draw and replay records in `CD/` (primary), `CDextra/` (additional close C/D pairs) and `DS/` (all close D/S pairs). In the acceptance tables, `bare` changes only the selector, `six` uses the unchanged six-cell coefficients, `theory` uses the extrapolation, `path` uses the direct additive change and `local` estimates both coefficients from the other three-cell settings. In combinations such as `localSixK`, the first term identifies the height shift and the second identifies the multiplier. A `Height` suffix leaves λ unchanged. Probabilities in these files range from zero to one.
 
 The trace directory keeps the additional evaluations under `precision/`, `reverse/` and `conflicts/`. Each has its own input rows and scores. In `conflict-proposals.csv`, `method` identifies which sampler favored the starting model. All its source states came from fixed-model chains.
 

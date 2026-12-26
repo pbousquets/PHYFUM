@@ -81,3 +81,30 @@ plotAcceptance <- function(pairs,out){
   ggsave(file.path(out,"division-model-acceptance.png"),p,device=ragg::agg_png,
          width=10.4,height=4.1,dpi=160,bg="white")
 }
+
+# Show which part of the transferred move changes acceptance, holding the other part fixed.
+plotSizeTransfer <- function(pairs,out){
+  choices <- c("theoryHeight","theorySixK","theory","sixHeight","six","sixNewK",
+               "localHeight","localSixK","localNewK")
+  z <- melt(pairs[primary==TRUE],id.vars=c("id","pair"),measure.vars=choices,
+            variable.name="move",value.name="acceptance")
+  z[,panel:=paste0(if(pair[1]=="CD") "Cloning and Double-split" else "Double-split and Split-double",
+                   "  (",uniqueN(id),")"),by=pair]
+  values <- z[,.(percent=100*mean(acceptance)),by=.(panel,move)]
+  values[,`:=`(row=3L-(match(move,choices)-1L)%%3L,col=1L+(match(move,choices)-1L)%/%3L)]
+  p <- ggplot(values,aes(col,row,fill=percent)) +
+    geom_tile(colour="white",linewidth=1.25) +
+    geom_text(aes(label=sprintf("%.1f%%",percent),colour=percent>45),fontface="bold",size=4.2) +
+    scale_colour_manual(values=c("FALSE"="#183342","TRUE"="white"),guide="none") +
+    scale_fill_gradient(low="#f3f8f7",high="#002c32",limits=c(0,90),oob=scales::squish,guide="none") +
+    facet_wrap(~panel,ncol=2) +
+    scale_x_continuous(breaks=1:3,labels=c("Theory","S = 6","S = 3 fit"),expand=c(0,0)) +
+    scale_y_continuous(breaks=3:1,labels=c("Unchanged λ","S = 6 multiplier","Predicted multiplier"),expand=c(0,0)) +
+    labs(x="Source of the height shift",y=NULL) +
+    theme_minimal(base_size=12) +
+    theme(panel.grid=element_blank(),strip.text=element_text(face="bold",margin=margin(b=6)),
+          panel.spacing=grid::unit(1.3,"lines"),axis.text=element_text(colour="#203b48"),
+          axis.title.x=element_text(size=11,margin=margin(t=8)),plot.margin=margin(9,12,8,10))
+  ggsave(file.path(out,"division-model-size-transfer.png"),p,device=ragg::agg_png,
+         width=9.7,height=3.3,dpi=160,bg="white")
+}

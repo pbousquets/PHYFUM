@@ -98,8 +98,8 @@ traceXML <- function(archive,truth,tag){
 }
 
 # Extract the complete source state for each proposal, including its own tree and nuisance parameters.
-drawStates <- function(log, rows, treeFile, plan, fit, xml, sampler, chain){
-  if(any(log$alignment.stemCells!=6)) stop("Expected S=6 in ",treeFile)
+drawStates <- function(log, rows, treeFile, plan, fit, xml, sampler, chain, cells){
+  if(any(log$alignment.stemCells!=cells)) stop("Expected S=",cells," in ",treeFile)
   trees <- readTraceTrees(treeFile,log,rows)
   x <- log[rows,c("rowNumber","state","likelihood","treeModel.rootHeight",names(paramNames)),with=FALSE]
   x[,`:=`(id=plan$id,truth=plan$truth,pair=plan$pair,from=fit,method=sampler,seed=chain,
@@ -116,7 +116,7 @@ useLoggedText <- function(sample,logPath){
 }
 
 # Recover jointly sampled coordinates from both fixed fits in each comparison.
-fixedDraws <- function(archive, calibration, n, burnin, keepLogText=FALSE){
+fixedDraws <- function(archive, calibration, n, burnin, keepLogText=FALSE, cells=6L){
   plans <- calibration$plans
   draws <- list()
   for(i in seq_len(nrow(plans))){
@@ -125,20 +125,23 @@ fixedDraws <- function(archive, calibration, n, burnin, keepLogText=FALSE){
     for(model in strsplit(plan$pair,"")[[1]]){
       files <- fixedFiles(archive,plan,model)
       lambda <- numeric()
+      stem <- numeric()
       for(path in files){
         logPath <- sub("\\.trees$",".log",path)
         log <- readFixedChain(logPath,burnin)
         retained <- which(log$retain)
         lambda <- c(lambda,log$lambda[retained])
+        stem <- c(stem,log$stem[retained])
         rows <- stratifiedRows(retained,n)
-        sample <- drawStates(log,rows,path,plan,model,xml,"fixed",basename(dirname(path)))
+        sample <- drawStates(log,rows,path,plan,model,xml,"fixed",basename(dirname(path)),cells)
         sample[,logFile:=logPath]
         if(keepLogText) sample <- useLoggedText(sample,logPath)
         draws[[length(draws)+1L]] <- sample
       }
-      ref <- calibration$medians[id==plan$id & fit==model,reference]
-      if(length(ref)!=1L || abs(median(lambda)-ref)>1e-8)
-        stop("Retained lambda median mismatch for ",plan$id," ",model," ",median(lambda)," vs ",ref)
+      ref <- calibration$medians[id==plan$id & fit==model]
+      if(nrow(ref)!=1L || abs(median(lambda)-ref$reference)>1e-8 ||
+         ("stem" %in% names(ref) && abs(median(stem)-ref$stem)>1e-8))
+        stop("Retained medians differ for ",plan$id," ",model)
     }
     if(i%%10==0) message("Read ",i," of ",nrow(plans)," fixed comparisons")
   }

@@ -116,6 +116,9 @@ readFixedGroup <- function(folder, truthCode, fitCode, stemCells){
   prefix <- file.path(folder,paste0("all_",tag))
   d <- fread(paste0(prefix,"_Detailed.csv"))[alignment.stemCells %in% stemCells]
   s <- fread(paste0(prefix,"_Summary.csv"))[alignment.stemCells %in% stemCells]
+  # The S=3 archive omits both reciprocal Double-split/Split-double fits.
+  if(!nrow(d) && !nrow(s)) return(list(scores=NULL,details=NULL,
+    audit=data.table(truth=truthCode,fit=fitCode,missingReplicate=0L,linked=0L,passed=0L)))
   ss <- readEvidence(file.path(folder,paste0("mle_",tag,".csv")))
   # Missing replicate IDs cannot be linked to the marginal likelihood by row order.
   missing <- s[is.na(replicate),.N]

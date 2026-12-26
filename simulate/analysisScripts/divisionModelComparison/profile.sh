@@ -7,8 +7,8 @@ out=${1:?Pass the directory containing the input table}
 mode=${2:-probe}
 case "$mode" in
     probe) batch_size=10 ;;
-    draw|state) batch_size=$(( ($(wc -l < "$out/$mode-input.tsv") + 3) / 4 )) ;;
-    *) echo "Expected probe, draw or state" >&2; exit 1 ;;
+    draw|state|size) batch_size=$(( ($(wc -l < "$out/$mode-input.tsv") + 3) / 4 )) ;;
+    *) echo "Expected probe, draw, state or size" >&2; exit 1 ;;
 esac
 scratch=$(mktemp -d "$out/probe.XXXXXX")
 javac -proc:none -encoding UTF-8 -sourcepath "$repo/src" -classpath "$repo/lib/*" \
