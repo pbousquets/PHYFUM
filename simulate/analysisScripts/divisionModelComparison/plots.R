@@ -51,3 +51,33 @@ plotMatrices <- function(matrices,out){
   ggsave(file.path(out,"division-model-accuracy.png"),p,device=ragg::agg_png,
          width=10,height=3.3,dpi=160,bg="white")
 }
+
+# Show one point per dataset, averaging directions equally before averaging across datasets.
+plotAcceptance <- function(pairs,out){
+  labels <- c(bare="Selector alone",rate="+ λ",rootRate="+ λ and root",
+              times="+ all heights",joint="+ λ and all heights")
+  x <- melt(pairs,id.vars=c("id","pair"),measure.vars=names(labels),
+            variable.name="move",value.name="probability")
+  x[,row:=length(labels)+1L-match(move,names(labels))]
+  x[,panel:=paste0(if(pair[1]=="CD") "Cloning and Double-split" else "Double-split and Split-double",
+                   "  (",uniqueN(id),")"),by=pair]
+  m <- x[,.(probability=mean(probability)),by=.(panel,row)]
+  p <- ggplot(x,aes(100*probability,row)) +
+    geom_point(colour="#337782",alpha=.42,size=1.35,
+               position=position_jitter(width=0,height=.14,seed=49)) +
+    geom_point(data=m,shape=23,fill="#953c14",colour="white",size=3.7,stroke=.55) +
+    geom_text(data=m,aes(label=sprintf("%.1f%%",100*probability)),nudge_y=.32,
+              colour="#753411",fontface="bold",size=3.35) +
+    facet_wrap(~panel,ncol=2) +
+    scale_y_continuous(breaks=seq_along(labels),labels=rev(unname(labels)),
+                       limits=c(.57,length(labels)+.62)) +
+    scale_x_continuous(breaks=seq(0,100,25),limits=c(0,100)) +
+    labs(x="Mean acceptance probability for a proposed change of model (%)",y=NULL) +
+    theme_minimal(base_size=12) +
+    theme(panel.grid.minor=element_blank(),panel.grid.major.y=element_line(colour="#e4edec"),
+          strip.text=element_text(face="bold",hjust=0,margin=margin(b=8)),
+          panel.spacing=grid::unit(1.6,"lines"),axis.text=element_text(colour="#203b48"),
+          axis.title.x=element_text(size=11,margin=margin(t=7)),plot.margin=margin(10,14,9,10))
+  ggsave(file.path(out,"division-model-acceptance.png"),p,device=ragg::agg_png,
+         width=10.4,height=4.1,dpi=160,bg="white")
+}

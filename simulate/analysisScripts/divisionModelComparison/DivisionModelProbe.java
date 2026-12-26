@@ -12,6 +12,8 @@ import dr.evomodel.substmodel.GeneralFrequencyModel;
 import dr.evomodel.tree.TreeModel;
 import dr.evomodel.treelikelihood.FlipFlopErrorModel;
 import dr.evomodel.treelikelihood.ModelAveragingCenancestorTreeLikelihood;
+import dr.inference.model.Likelihood;
+import dr.inference.model.Model;
 import dr.inference.model.Parameter;
 
 import java.io.BufferedReader;
@@ -30,7 +32,7 @@ import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
 
-/** Conditional mode experiment for the five-tip S=6 simulations. No MCMC is started. */
+/** Conditional modes and posterior-draw replay for five-tip S=6 simulations. No MCMC is started. */
 public final class DivisionModelProbe {
     private static final String CODES = "CBDS"; // PHYFUM's integer selector order
     private static final int TIPS = 5, STATES = 28;
@@ -93,10 +95,8 @@ public final class DivisionModelProbe {
         return data;
     }
 
-    // Initialize both fits from the same MC3 tree and marginal medians.
-    private DivisionModelProbe(String[] row) throws Exception {
-        AFsequence type = new AFsequence(STATES);
-        Patterns data = readPatterns(row[1], type);
+    // Initialize from either a complete draw or a constructed summary state.
+    private DivisionModelProbe(String[] row, AFsequence type, Patterns data) throws Exception {
         tree = new TreeModel(new NewickImporter(row[2]).importTree(null));
         if (tree.getExternalNodeCount() != TIPS || tree.getInternalNodeCount() != TIPS - 1)
             throw new IllegalArgumentException("Expected a bifurcating tree with five tips");
@@ -173,17 +173,21 @@ public final class DivisionModelProbe {
         return score(x) + Math.log(scale);
     }
 
-    // Evaluate both directions from the source model's local optimum, with symmetric selection.
-    private void compare(String[] row) throws Exception {
+    // Evaluate both optimized directions or just the logged direction, with symmetric selection.
+    private void compare(String[] row, boolean replay) throws Exception {
         String pair = row[3];
         double k = Double.parseDouble(row[12]), b = Double.parseDouble(row[13]);
         if (k <= 0 || !Double.isFinite(k) || !Double.isFinite(b) || !Double.isFinite(score(start)))
             throw new IllegalArgumentException("Invalid calibration or starting state");
         double initialLL = likelihood.getLogLikelihood();
-        double[][] modes = {mode(pair.charAt(0)), mode(pair.charAt(1))};
+        // Return the replayed log likelihood for the full audit before summarizing in R.
+        if (replay && Math.abs(start[root] - Double.parseDouble(row[15])) > 1e-7)
+            throw new IllegalArgumentException("Root mismatch for draw " + row[0]);
+        double[][] modes = replay ? null : new double[][]{mode(pair.charAt(0)), mode(pair.charAt(1))};
         for (int j = 0; j < 2; j++) {
             char from = pair.charAt(j), to = pair.charAt(1-j);
-            double[] src = modes[j];
+            if (replay && from != row[11].charAt(0)) continue;
+            double[] src = replay ? start : modes[j];
             double scale = j == 0 ? k : 1/k;
             double shift = j == 0 ? -b : b;
             selector.setParameterValue(0, CODES.indexOf(from));
@@ -204,15 +208,45 @@ public final class DivisionModelProbe {
         }
     }
 
-    // Process a short batch. BEAST retains a global registry of constructed model objects.
+    // Score a constructed same-model state on an archived alignment without optimizing it.
+    private void scoreState(String index) {
+        if (!Double.isFinite(score(start))) throw new IllegalArgumentException("Invalid state " + index);
+        System.out.println(index + "\t" + likelihood.getLogLikelihood());
+    }
+
+    // This standalone process owns these registries. Drop references to each completed draw.
+    private static void releaseDraw() {
+        Model.FULL_MODEL_SET.clear();
+        Model.CONNECTED_MODEL_SET.clear();
+        Likelihood.FULL_LIKELIHOOD_SET.clear();
+        Likelihood.CONNECTED_LIKELIHOOD_SET.clear();
+        Parameter.FULL_PARAMETER_SET.clear();
+        Parameter.CONNECTED_PARAMETER_SET.clear();
+    }
+
+    // Reuse the immutable alignment across consecutive draws, rebuilding the tree and model.
     public static void main(String[] args) throws Exception {
         Logger.getLogger("").setLevel(Level.SEVERE);
+        boolean replay = args.length == 1 && args[0].equals("draw");
+        boolean state = args.length == 1 && args[0].equals("state");
+        String lastXML = null;
+        Patterns patterns = null;
+        AFsequence type = new AFsequence(STATES);
         BufferedReader reader = new BufferedReader(new InputStreamReader(System.in));
         for (String line; (line = reader.readLine()) != null;) {
             String[] row = line.split("\t");
-            if (row.length != 14 || !(row[3].equals("CD") || row[3].equals("DS")))
+            if (row.length != (state ? 12 : replay ? 16 : 14) || row[11].length() != 1
+                    || !CODES.contains(row[11]) || (!state && !(row[3].equals("CD") || row[3].equals("DS")))
+                    || (replay && !row[3].contains(row[11])))
                 throw new IllegalArgumentException("Unexpected probe input");
-            new DivisionModelProbe(row).compare(row);
+            if (!row[1].equals(lastXML)) {
+                patterns = readPatterns(row[1], type);
+                lastXML = row[1];
+            }
+            DivisionModelProbe probe = new DivisionModelProbe(row, type, patterns);
+            if (state) probe.scoreState(row[0]);
+            else probe.compare(row, replay);
+            releaseDraw();
         }
     }
 }

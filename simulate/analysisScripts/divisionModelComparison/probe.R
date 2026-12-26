@@ -8,14 +8,15 @@ mccNewick <- function(path){
 }
 
 # Calibrate the rate multiplier and time displacement using only other rate settings.
-calibrate <- function(close, runs){
+calibrate <- function(close, runs, testTruths=c("D","S"), testPairs=NULL){
   train <- merge(close[par=="lambda" & pair %in% c("CD","DS"),.(id,pair,medianA,medianB)],
                  close[par=="stem",.(id,stem=change)],by="id")
-  train <- merge(train,runs[,c("id","truth",rateCols),with=FALSE],by="id")
-  train[,grid:=.GRP,by=rateCols]
+  design <- runs[,c("id","truth",rateCols),with=FALSE]
+  design[,grid:=.GRP,by=rateCols]
+  train <- merge(train,design,by="id")
   train[,`:=`(logScale=log(medianB/medianA),offset=stem*sqrt(medianA*medianB))]
-  # Only these generating models have local alignments. Do not use truth to pick the move.
-  test <- train[truth %in% c("D","S")]
+  # Restrict evaluation to available XMLs. Always train on all generating models.
+  test <- if(is.null(testPairs)) train[truth %in% testTruths] else merge(testPairs,design,by="id")
   # Hold out all replicates and all generating models with this (lambda,mu,gamma).
   fitStep <- function(i){
     x <- train[pair==test$pair[i] & grid!=test$grid[i]]
