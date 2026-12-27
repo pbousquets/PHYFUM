@@ -79,7 +79,8 @@ fixedFiles <- function(archive, plan, fit){
   files <- file.path(folder,seeds,tree)
   # The archived Cloning simulations fitted as Budding repeat the cell-count suffix.
   if(!any(file.exists(files))){
-    tree <- paste0(plan$tag,".6cells.trees")
+    suffix <- sub("^.*[.]([0-9]+cells)$","\\1",plan$tag)
+    tree <- paste0(plan$tag,".",suffix,".trees")
     files <- file.path(folder,seeds,tree)
   }
   files <- files[file.exists(files)]
@@ -155,13 +156,14 @@ fixedDraws <- function(archive, calibration, n, burnin, keepLogText=FALSE, cells
 }
 
 # Number the rows so the log inputs and the scores remain auditable.
-writeDraws <- function(draws,out){
-  checkKey(draws,c("method","id","from","seed","rowNumber"),"trace row")
+writeDraws <- function(draws,out,cells=NULL){
+  checkKey(draws,c("method","id","pair","from","seed","rowNumber"),"trace row")
   draws[,index:=.I]
   fwrite(draws[,!"tree"],file.path(out,"draws.csv"))
-  fwrite(draws[,.(index,xml,tree,pair,lambda,mu,gamma,delta,eta,kappa,pop,from,k,b,
-                  likelihood,treeModel.rootHeight)],file.path(out,"draw-input.tsv"),
-         sep="\t",quote=FALSE,col.names=FALSE)
+  input <- draws[,.(index,xml,tree,pair,lambda,mu,gamma,delta,eta,kappa,pop,from,k,b,
+                   likelihood,treeModel.rootHeight)]
+  if(!is.null(cells)) input[,stemCells:=cells]
+  fwrite(input,file.path(out,"draw-input.tsv"),sep="\t",quote=FALSE,col.names=FALSE)
 }
 
 # For each exclusive sampler call, compare the constructed MCC/median state with the

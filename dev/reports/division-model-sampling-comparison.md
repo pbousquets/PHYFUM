@@ -14,6 +14,8 @@
 
 **At three cells, the predicted λ multiplier worked well for Cloning → Double-split and poorly for Double-split → Split-double.** For the latter pair, the calculation based on two stem cells sharing a parent overestimated both the λ reduction and the height shift. In the 11 primary comparisons of this pair, the extrapolated move gave 15.3% mean conditional acceptance versus 59.6% using the six-cell coefficients unchanged. Cloning or Budding generated all 11 datasets.
 
+**Calibrating all six pairs revealed a limit to transferring the move across cell counts.** With three cells and similar evidence for the two models, adding the six-cell λ multiplier to a height shift lowered mean predicted acceptance for all three pairs involving Budding. For some three-cell Split-double fits, changing just the model from a different fit revealed much higher likelihoods than the fixed chains had visited, despite passing the original diagnostics.
+
 ## Datasets and comparisons
 
 The unit of comparison was one simulated dataset, including its generating model and replicate. For each model the study crossed five replacement rates (λ = 0.5, 0.75, 1, 1.25, 1.5), ten paired methylation and demethylation settings (μ, γ) and three replicates. Each dataset had five tips and six stem cells per crypt. We matched the runs by generating model and all eleven exported simulation fields, including λ, μ, γ, the error parameters and replicate. No run was matched by file order.
@@ -27,7 +29,7 @@ The unit of comparison was one simulated dataset, including its generating model
 
 MCMC and Metropolis-coupled MCMC (MC3, also called MCMCMC) sampled one global division-model selector. We read the individual per-run model counts and detailed summaries once, avoiding duplicate combined exports. Every MCMC run contributed two sets of 9,001 retained draws and every MC3 run two sets of 9,000. We checked chain counts against the pooled counts and reported probabilities. The two exports represent the two replicate chains used for diagnostics. They do not describe transitions between temperatures.
 
-The Figure 3 comparison used four separate fixed-model fits for each dataset. We recovered their diagnostic summaries and stepping-stone (SS) log marginal likelihoods. Of 2,400 expected fits, 2,377 could be linked. The Cloning fits lacked replicate identifiers for 11 D and 11 S datasets, and one D-on-D fit was unmatched. We left these unresolved. Among the 600 datasets, 487 had all four linked fits passing the reference filter.
+The Figure 3 comparison used four separate fixed-model fits for each dataset. We recovered their diagnostic summaries and stepping-stone (SS) log marginal likelihoods. Of 2,400 expected fits, 2,377 could be linked from the original exports. The Cloning fits lacked replicate identifiers for 11 D and 11 S datasets, and one D-on-D fit was unmatched. We preserved the original Figure 3 cohort throughout the earlier comparisons. Among the 600 datasets, 487 had all four linked fits passing the reference filter. The six-pair calibration below recovers the 23 missing records separately.
 
 | Analysis set | C | D | S | B | Total |
 |---|---:|---:|---:|---:|---:|
@@ -735,11 +737,161 @@ For a future S = 3 test in PHYFUM2 we suggest starting a C → D pilot near $k=0
 
 The ancestry calculation explains why a large change might seem plausible at three cells. The likelihood replay shows how much that calculation misses for Split-double. Only two stem-cell counts have been examined, and the available D/S cases come from other generating models. These results identify candidates for a pilot. They cannot establish an optimal dependence on S or measure how often an MCMC or MC3 chain would switch models.
 
+## Calibrating all six pairs with every passing fixed fit
+
+**The λ adjustment depends on the pair.** The six-cell multiplier for Cloning → Double-split transferred well. For all three pairs involving Budding, adding the six-cell λ adjustment to the height shift reduced mean acceptance on close three-cell comparisons. The largest apparent changes involved Split-double. A check against the target traces below raises doubt about how well some of those fixed fits explored the posterior.
+
+### Which fits entered the calibration?
+
+We paired the fits on the same simulated dataset using the generating model and all eleven simulation fields. Each fit had to pass the Figure 3 thresholds (maximum available R̂ ≤ 1.05 and minimum available bulk ESS ≥ 200, excluding `PD_treeTopology` and the selector). For a given pair we used **both passing fits regardless of their evidence rank, the other two fits or the sampled-model runs**. Each dataset contributed once per eligible pair. A dataset could therefore contribute to six comparisons. We treated the thresholds as a screen for convergence.
+
+We restored the 22 missing replicate labels from archived filenames after matching all 308 affected parameter records to the joint export, including duplicates. Nineteen fits passed. For the unexported six-cell D fit on D data (λ = 1.25, μ = 0.00443, γ = 0.00493, replicate 1), we recovered all three seeds. We removed the first 10% by state, paired trees and parameters by row, recalculated unrooted RF and weighted RF distances to the simulated tree and recomputed the diagnostics on 9,001 draws per seed. Maximum R̂ was 1.003 and minimum bulk ESS was 1,798.
+
+| Stem cells | Available fixed fits | Passing fits | Datasets with a passing pair | Passing comparisons | With both SS scores |
+|---:|---:|---:|---:|---:|---:|
+| 6 | 2,400 | 2,300 | 600 | 3,307 | 3,304 |
+| 3 | 2,100 | 2,056 | 600 | 2,584 | 2,566 |
+
+The three-cell archive covers 14 of 16 generating/fitted model combinations. The two missing combinations are D fitted as S and S fitted as D. Thus the three-cell D/S comparisons use only data generated by C or B. The recovered six-cell D fit and nine three-cell B fits on S data lacked SS scores. We included them in the calibration and transfer test and kept their evidence gaps unknown. Only the analyses requiring evidence excluded them.
+
+### How well did the six-cell shifts predict three-cell shifts?
+
+We used the reversible transformation above. For each dataset, $k_{\rm obs}$ is the second fitted λ divided by the first and $b_{\rm obs}$ is the increase in stem length multiplied by the geometric mean of the two fitted rates. We used posterior medians for both coordinates. For each ordered pair we fixed $k_6=\exp[\operatorname{median}(\log k_{\rm obs})]$ and $b_6=\operatorname{median}(b_{\rm obs})$ across all eligible six-cell comparisons. The reverse uses $1/k_6$ and $-b_6$. The three-cell medians describe the target fits and played no part in choosing the coefficients.
+
+| Direction | Six-cell n | k₆ | b₆ | Three-cell n | k₃ | b₃ | k error, fold | Absolute b error |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| C → D | 546 | 0.967 | +0.241 | 450 | 0.967 | +0.155 | 1.016 | 0.087 |
+| C → S | 509 | 0.928 | +0.553 | 410 | 0.032 | +2.710 | 29.450 | 2.176 |
+| C → B | 537 | 0.854 | +0.169 | 596 | 0.916 | +0.051 | 1.088 | 0.127 |
+| D → S | 563 | 0.957 | +0.319 | 275 | 0.033 | +2.617 | 28.904 | 2.345 |
+| D → B | 591 | 0.875 | −0.038 | 447 | 0.951 | −0.103 | 1.094 | 0.072 |
+| S → B | 561 | 0.907 | −0.318 | 406 | 22.978 | −2.224 | 25.762 | 2.016 |
+
+At six cells λ decreased in at least 90% of the comparisons for each direction in the table. The direction of the height shift was less consistent for D → B. Only 343 of 591 comparisons had a shorter stem under Budding, and the middle half of the b estimates spanned −0.157 to +0.094.
+
+For each three-cell comparison we took the larger of $k_{\rm obs}/k_6$ and its reciprocal, then reported the median. A value of one is exact. We also took the median of $|b_{\rm obs}-b_6|$. Both errors are independent of the chosen direction. Matching the generating model, rate setting, replicate and other design fields across cell counts gave similar three-cell multipliers of 0.035, 0.035 and 21.52 for C → S, D → S and S → B. The two sizes have separate simulated datasets even when their design labels match.
+
+**Split-double explains most of the extreme ratios.** At three cells, 265 of 410 passing Split-double fits had posterior median λ below 0.1, compared with 0 of 563 at six cells. Across those 410 fits the median λ was 0.034 and the median stem occupied 40.56 of 45 years. Budding also gave 30 of 596 three-cell fits below 0.1. Neither Cloning nor Double-split gave such a fit at either size. We retained these cases and separated pairs with similar estimated support to see how much they affected the result.
+
+| Three-cell pairs with gap ≤ ln(10) | n | k₃ | b₃ | k error, fold | Absolute b error |
+|---|---:|---:|---:|---:|---:|
+| C → D | 341 | 0.970 | +0.152 | 1.015 | 0.089 |
+| C → S | 59 | 0.954 | +0.383 | 1.051 | 0.183 |
+| C → B | 226 | 0.958 | +0.035 | 1.122 | 0.138 |
+| D → S | 40 | 0.963 | +0.241 | 1.030 | 0.097 |
+| D → B | 189 | 0.973 | −0.106 | 1.112 | 0.073 |
+| S → B | 83 | 1.032 | −0.359 | 1.137 | 0.046 |
+
+The predictions still use **all six-cell comparisons**. For close S → B pairs, leaving λ unchanged gave a smaller absolute log error than scaling it by 0.907 on all 83 datasets, while the height coefficient improved upon zero on all 83. Even at six cells the median k for close C → B, D → B and S → B comparisons was 0.945, 0.943 and 0.940. Large-gap comparisons pull the full calibration toward a stronger rate reduction than the close pairs suggest.
+
+### How do rates and evidence relate to k and b?
+
+We used the **simulated** rates to avoid correlating a fitted λ with a ratio that contains it. Within each cell count and pair, we ranked the replacement rate, the joint μ/λ and γ/λ level within λ, and the absolute SS gap. The grid varied μ and γ together, so we cannot attribute their effects separately. We correlated the ranks of each coefficient and predictor after removing the generating model and the other two ranked predictors from both. We repeated the analysis with the signed gap $\Delta=\log Z_2-\log Z_1$ in place of its magnitude. Positive Δ favors the second model. We resampled whole rate triples 1,000 times, retaining all their replicates and generating models. The intervals show sensitivity to the settings represented in the simulation grid.
+
+![Partial rank correlations of k and b with rates and absolute evidence gaps at both cell counts](division-model-pair-effects.png)
+
+**Replacement rate.** At six cells all six multipliers moved closer to one as λ increased from 0.5 to 1.5. Adjusted rank correlations ranged from +0.135 for S → B to +0.364 for C → D. All six central 95% bootstrap intervals lay above zero. The corresponding associations with b were weaker and negative (−0.20 to −0.08). For example, median b for C → B fell from 0.277 to 0.100. The paired μ/λ and γ/λ level correlated negatively with b for C → D and the three Budding comparisons (−0.21 to −0.27), with little association for C → S and D → S (about ±0.02).
+
+**Evidence.** At six cells k was smaller at larger absolute gaps for C → B, D → B and S → B (adjusted correlations −0.36, −0.42 and −0.49). The direction of support mattered. For D → S the correlation with k was +0.11 for the absolute gap and −0.41 for the signed gap. Outside the close band, median k was 0.977 when D was favored and 0.942 when S was favored. For D → B the median b changed sign, from −0.084 when D was favored to +0.139 when B was favored. At three cells the absolute gap correlated strongly with k for C → S and D → S (both −0.84) and S → B (+0.68). The quality of the large-gap fits limits the interpretation of those associations.
+
+**Prediction on held-out settings.** We fitted separate median regressions for log k and b at six cells. The rate terms were $\log_2\lambda$ and $\log_2(\mu/\lambda)$, with the latter representing the paired level. The evidence terms were $\log(1+\max(0,\Delta))$ and $\log(1+\max(0,-\Delta))$ so that the two winners could have different slopes. We used rates alone, evidence alone or both, omitting the generating model. We held out an entire rate triple at a time at six cells and then applied the full six-cell regressions to three cells. For these comparisons we used the same rows with two SS scores for every model, including the constant baseline.
+
+| Direction | Median k at λ = 0.5 → 1.5, six cells | Six-cell error reduction, log k / b | Three-cell error reduction, log k / b |
+|---|---:|---:|---:|
+| C → D | 0.953 → 0.973 | 9.0% / 14.1% | 13.0% / 0.3% |
+| C → S | 0.901 → 0.941 | 6.0% / 11.1% | −1.9% / 0.9% |
+| C → B | 0.781 → 0.873 | 20.5% / 14.8% | 33.2% / −32.3% |
+| D → S | 0.942 → 0.965 | 5.6% / 1.6% | −2.2% / −0.5% |
+| D → B | 0.826 → 0.892 | 21.0% / 9.7% | 41.6% / −31.6% |
+| S → B | 0.876 → 0.919 | 16.0% / 6.1% | −9.4% / −19.8% |
+
+The first column of estimates gives unadjusted medians at the endpoints of the rate grid. Error reduction is 100 times one minus the ratio of median absolute errors for the **combined regression** and the constant on the same test cases. Negative values indicate worse prediction. Using rates alone changed the six-cell log k error by amounts ranging from a 1.3% increase for C → S to an 11.1% decrease for D → B. Adding evidence helped predict some six-cell shifts, particularly k for Budding, but transferring those regressions increased b error by about a third for C → B and D → B.
+
+The simulated rates are unknown during inference, and SS gaps would require separate model comparisons. The regressions quantify variation among fits. Substituting a live λ into a fitted multiplier would change the inverse map and the Jacobian. The replay below therefore used only the fixed pair coefficients.
+
+### Three-cell acceptance replay for all six pairs
+
+We sampled up to 20 passing comparisons per pair without replacement in each SS gap band. We used close (gap ≤ ln(10)), intermediate (ln(10) < gap ≤ 10), large (gap > 10) and unknown. Each known band supplied 20 for every pair. C/B and S/B each supplied nine more with unknown gaps. The sample covered **378 pair comparisons on 279 distinct datasets**.
+
+For both directions we used the seeds retained in the fixed-model analysis and checked their pooled λ and stem medians against the exports. From each chain we chose one random draw in each half of the retained trace after 10% burn-in. We paired each draw with its tree by row. On the same 3,238 source states we evaluated three possible proposals with symmetric destination selection and equal model priors. The selector move changed only the model. The height move also translated all internal heights with $k=1$. The joint move used both six-cell coefficients. We included the λ prior, coalescent and log k Jacobian where applicable and gave invalid trees acceptance zero. Each of the two height-changing moves produced 138 invalid proposals. The largest absolute difference between the logged and replayed source log likelihoods was $3.33\times10^{-6}$.
+
+We averaged cold-chain acceptance probabilities within each seed, across seeds, across the two directions and then across datasets within a band. The final column weights each band by its full number of eligible comparisons for that pair. Values are percentages. The close comparisons use 20 datasets per row, so small differences are uncertain.
+
+| Pair | Close, selector | Close, + heights | Close, + heights and λ | Close, joint beats selector in both directions | All bands, selector / + heights / + heights and λ |
+|---|---:|---:|---:|---:|---:|
+| C ↔ D | 47.8 | 56.9 | 54.1 | 9/20 | 43.3 / 52.9 / 51.4 |
+| C ↔ S | 28.6 | 31.4 | 30.1 | 7/20 | 26.4 / 35.7 / 38.1 |
+| C ↔ B | 67.9 | 63.2 | 41.9 | 3/20 | 55.3 / 53.1 / 43.6 |
+| D ↔ S | 55.6 | 59.3 | 58.7 | 5/20 | 24.3 / 31.3 / 32.6 |
+| D ↔ B | 64.7 | 67.0 | 34.1 | 1/20 | 53.9 / 55.3 / 41.3 |
+| S ↔ B | 36.6 | 62.6 | 33.1 | 3/20 | 26.5 / 38.9 / 25.8 |
+
+![Three-cell conditional acceptance by proposal, model pair and evidence gap](division-model-pair-replay.png)
+
+**Heights alone gave the largest mean on five of six close comparisons.** For S ↔ B this raised mean acceptance by 26.0 percentage points. Adding the six-cell λ change then cost 29.5 points. For C ↔ B the selector alone did best. The C/D and D/S estimates differ from the earlier three-cell experiment because this replay uses a smaller sample and coefficients calibrated on all passing six-cell pairs.
+
+**A large mean can hide a nearly impossible return.** On the 20 large-gap C/S comparisons, mean joint acceptance was 76.7% from C to S and below $10^{-30}$ in reverse. Within each large-gap pair we also averaged the smaller of the two direction-specific probabilities over datasets. That mean was below $5\times10^{-7}$ for the joint move in all six pairs. Equal weighting of directions describes how the move behaves from the archived states. It does not estimate stationary flow, switching frequency or ESS.
+
+### Did the fixed chains explore the proposed states?
+
+In 31 of 60 large-gap directions into Split-double the joint move had mean acceptance above one half even though SS favored the source. To check the target fits independently of our coefficients, we took the **best log likelihood after changing the selector alone** among the sampled source states and subtracted the highest log likelihood in **all retained rows** of the corresponding fixed target chains. We flagged a difference above 100 natural log units as a descriptive check for extreme discrepancies.
+
+- For large gaps, 52 of the 60 directions into Split-double crossed this threshold (51 of 58 distinct target fits). The median difference across all 60 was +332 log units. Seven of nine directions into Split-double with an unknown gap also crossed it.
+- Seven large-gap directions into Budding crossed the threshold. We found none into Cloning or Double-split and none at close or intermediate gaps for any target.
+- The 66 flagged directions involved 56 distinct Split-double and six distinct Budding fits. All had posterior median λ below 0.1. We initialized PHYFUM directly under the target model in a fresh replay and reproduced all 66 candidate log likelihoods to within 0.001.
+
+These discrepancies suggest that some chains passed the diagnostics while exploring a region far from much higher likelihoods. A single high-likelihood state cannot establish its posterior mass or the correct marginal likelihood. The comparison calls into question the extreme three-cell multipliers and part of their association with the evidence gap. We kept every passing fit in the requested calibration.
+
+For a three-cell pilot, keep a selector-only operator available for all pairs. Give the height-only variant priority over the transferred joint variant for Split-double/Budding and include a selector-only baseline for Cloning/Budding. For C/D and D/S the smaller height shifts proposed above remain plausible. Before fitting a size rule to the extreme shifts, start independent fixed-model chains both near the archived low-λ states and near the high-likelihood target states identified here. Compare where they settle and whether they mix between regions.
+
 ## Next test in PHYFUM2
 
 The traces establish how often the recorded model changed and how well its posterior probability was estimated in the regions the chains visited. The open question is whether the proposed move improves exploration in a live chain. After migration, compare the current selector, the height translation and the joint move on matched inputs. Record proposed and accepted model changes separately from self-proposals and temperature exchanges, including the direction of each change. Compare indicator ESS per CPU-hour, model recovery and severe disagreements, keeping all four models reachable. The existing results provide a baseline for that experiment.
 
 ## Reproduction
+
+### Opening the fixed-fit archive
+
+All fixed-trace drivers accept the inner `divisionModels` directory of an extracted or mounted archive. For an existing copy, set `archive` to that directory. For the six-pair analysis we read the required members from the indexed archive into temporary storage. The drivers also work with the same directory structure exposed by ratarmount. On this Mac the default background mount crashed in the Python child process. The foreground mode succeeded.
+
+To mount a fresh copy, run this in a separate terminal. It prints the assignment for the analysis shell. Leave the foreground process running until the analyses finish.
+
+```bash
+study_root="$HOME/Documents/Ciencia/Postdoc/projects/flipFlop"
+mount_dir="$(mktemp -d)"
+printf 'archive="%s/divisionModels"\n' "$mount_dir"
+ratarmount -f -P 4 --index-file "$mount_dir.sqlite" \
+    "$study_root/divisionModels/downloadtemp/divisionModels.tar.gz" "$mount_dir"
+```
+
+In the analysis shell, use the printed `archive=...` assignment after the mount is ready. When finished with a mount started above, run `ratarmount -u "$(dirname "$archive")"` in that shell.
+
+### Six-pair calibration and small three-cell replay
+
+From the PHYFUM repository root, use the same output directory for the [calibration driver](../../simulate/analysisScripts/divisionModelComparison/runPairCalibration.R) and [replay driver](../../simulate/analysisScripts/divisionModelComparison/runPairReplay.R). The first command reads the detailed exports, SS tables and archived files needed to restore the incomplete six-cell records. The second reads the three-cell alignments, fixed logs, trees and selected seed lists. It evaluates proposals in the Java probe without starting a chain.
+
+```bash
+study_root="$HOME/Documents/Ciencia/Postdoc/projects/flipFlop"
+results_dir="$(mktemp -d)"
+scripts=simulate/analysisScripts/divisionModelComparison
+test -d "$archive/data/simulationInfo" &&
+    Rscript --vanilla "$scripts/runPairCalibration.R" "$study_root" "$archive" "$results_dir" &&
+    Rscript --vanilla "$scripts/runPairReplay.R" "$archive" "$results_dir"
+```
+
+The drivers set the random seeds for resampling rate settings, sampling datasets and drawing states. The additional R packages used here were phangorn 2.12.1, quantreg 6.1 and scales 1.4.0. Under `$results_dir/pair-calibration` the main outputs are
+
+| Code | Outputs |
+|---|---|
+| [Recover and pair fits](../../simulate/analysisScripts/divisionModelComparison/pairInputs.R) | `diagnostics-*.csv` for the missing fit, `fits.csv` with each source, `fit-coverage.csv` and `pairs.csv` including failed pairs |
+| [Estimate and transfer coefficients](../../simulate/analysisScripts/divisionModelComparison/pairCalibration.R) | `calibration.csv`, `shifts.csv`, `by-*.csv` grouped by design and evidence, `matched-design.csv`, `test-predictions.csv` and `transfer.csv` |
+| Same calibration functions | `marginal-ranks.csv`, `partial-ranks.csv` with bootstrap intervals, `regressions.csv`, `predictions.csv` and `prediction-errors.csv` |
+| [Replay and check target scores](../../simulate/analysisScripts/divisionModelComparison/pairReplay.R) | Under `replay/`, `selection.csv`, `draws.csv`, `draw-input.tsv`, `draw-output.tsv`, `replay-checks.csv`, `directions.csv`, `datasets.csv`, `acceptance.csv`, `weighted.csv`, `target-check.csv` and `target-recheck.csv` |
+| [Draw both figures](../../simulate/analysisScripts/divisionModelComparison/pairPlots.R) | `division-model-pair-effects.png` and `replay/division-model-pair-replay.png`. Both output directories include `versions.txt`. |
+
+The file `pairs.csv` uses `pass` to identify eligible comparisons. In the replay summaries `bare` changes the selector, `times` also translates all internal heights and `joint` adds λ scaling. Probabilities are on the zero-to-one scale. `target-check.csv` covers all directions. The subset re-evaluated in a fresh process also has input and output tables under `replay/target/`.
+
+We checked all 2,377 previously linked six-cell fits against the earlier analysis. Their diagnostic decisions and SS scores agreed exactly. The 750 three-cell C/D and D/S comparisons also reproduced the earlier diagnostic decisions and both observed shifts. The new replay used 1,404 distinct chain logs from 654 fixed fits, with the same seeds as the archived selections where available.
 
 ### Cloning reconstruction accuracy
 
@@ -781,14 +933,11 @@ Rscript --vanilla simulate/analysisScripts/divisionModelComparison/runSampledTra
     "$study_root" "$traces" "$results_dir"
 ```
 
-The three-argument command covers all sampled-trace diagnostics without running the PHYFUM likelihood. To include the 128-state conflict check, use the following command in place of the last command above. The fourth argument points to the `divisionModels` directory inside the mounted fixed-fit archive. With an existing mount, use its path and skip mounting and unmounting.
+The three-argument command covers all sampled-trace diagnostics without running the PHYFUM likelihood. To include the 128-state conflict check, set `archive` as described under “Opening the fixed-fit archive” and use this command in place of the last command above.
 
 ```bash
-mount_dir="$(mktemp -d)"
-ratarmount -P 4 --index-file "$results_dir/archive.sqlite" "$archives/divisionModels.tar.gz" "$mount_dir"
 Rscript --vanilla simulate/analysisScripts/divisionModelComparison/runSampledTraces.R \
-    "$study_root" "$traces" "$results_dir" "$mount_dir/divisionModels"
-ratarmount -u "$mount_dir"
+    "$study_root" "$traces" "$results_dir" "$archive"
 ```
 
 ### Earlier summary and fixed-model analyses
@@ -800,17 +949,13 @@ Rscript --vanilla simulate/analysisScripts/divisionModelComparison/run.R \
     "$study_root" "$results_dir"
 ```
 
-Then run the [trace analysis](../../simulate/analysisScripts/divisionModelComparison/runTraces.R) and the [three-cell prediction test](../../simulate/analysisScripts/divisionModelComparison/runSizeTransfer.R) in the same shell. For an existing mount, supply its inner `divisionModels` directory and skip the mount and unmount steps. The trace analysis consumes the summary outputs and writes into `$results_dir/traces`. The prediction test reads the fixed-model inputs directly and writes into `$results_dir/size-transfer`. To repeat only the prediction test, define the two shell variables above and skip both `run.R` and `runTraces.R`.
+Then set `archive` as described under “Opening the fixed-fit archive” and run the [trace analysis](../../simulate/analysisScripts/divisionModelComparison/runTraces.R) and the [three-cell prediction test](../../simulate/analysisScripts/divisionModelComparison/runSizeTransfer.R) in the same shell. The trace analysis consumes the summary outputs and writes into `$results_dir/traces`. The prediction test reads the fixed-model inputs directly and writes into `$results_dir/size-transfer`. To repeat only the prediction test, define `study_root`, `archive` and `results_dir` and skip both `run.R` and `runTraces.R`.
 
 ```bash
-archive="$study_root/divisionModels/downloadtemp/divisionModels.tar.gz"
-mount_dir="$(mktemp -d)"
-ratarmount -P 4 --index-file "$results_dir/archive.sqlite" "$archive" "$mount_dir"
 Rscript --vanilla simulate/analysisScripts/divisionModelComparison/runTraces.R \
-    "$study_root" "$mount_dir/divisionModels" "$results_dir"
+    "$study_root" "$archive" "$results_dir"
 Rscript --vanilla simulate/analysisScripts/divisionModelComparison/runSizeTransfer.R \
-    "$study_root" "$mount_dir/divisionModels" "$results_dir"
-ratarmount -u "$mount_dir"
+    "$study_root" "$archive" "$results_dir"
 ```
 
 The runs used R 4.6.1, data.table 1.18.6.1, ggplot2 4.0.3, ape 5.8.1, ragg 1.5.2, rstan 2.32.7, ratarmount 1.3.0 and OpenJDK 27.0.1.1. The shell wrapper uses Bash, `split`, `javac` and `java`. It compiles against this checkout's `src` and `lib` and launches up to four separate JVMs with 512 MiB heap limits. The PHYFUM likelihood source was at `36a62fee4e09`. No sampler code was changed.

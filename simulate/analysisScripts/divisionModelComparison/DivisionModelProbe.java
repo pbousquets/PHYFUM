@@ -329,11 +329,16 @@ public final class DivisionModelProbe {
         BufferedReader reader = new BufferedReader(new InputStreamReader(System.in));
         for (String line; (line = reader.readLine()) != null;) {
             String[] row = line.split("\t");
-            if (row.length != (sizeTest ? 21 : state ? 12 : replay ? 16 : 14) || row[11].length() != 1
-                    || !CODES.contains(row[11]) || (!state && !(row[3].equals("CD") || row[3].equals("DS")))
+            // A draw with an explicit cell count can replay any of the six calibrated pairs.
+            // Older draw files have 16 fields and were all generated at six cells.
+            boolean sizedDraw = replay && row.length == 17;
+            if ((!sizedDraw && row.length != (sizeTest ? 21 : state ? 12 : replay ? 16 : 14))
+                    || row[11].length() != 1 || !CODES.contains(row[11])
+                    || (!state && !(sizedDraw ? row[3].matches("CD|CS|CB|DS|DB|SB")
+                                              : row[3].equals("CD") || row[3].equals("DS")))
                     || ((replay || sizeTest) && !row[3].contains(row[11])))
                 throw new IllegalArgumentException("Unexpected probe input");
-            int cells = sizeTest ? Integer.parseInt(row[20]) : 6;
+            int cells = sizeTest ? Integer.parseInt(row[20]) : sizedDraw ? Integer.parseInt(row[16]) : 6;
             if (sizeTest && size != cells) checkCollision(cells);
             if (!row[1].equals(lastXML) || size != cells) {
                 size = cells;
