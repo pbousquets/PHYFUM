@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+import re
 import subprocess
 import sys
 import tempfile
@@ -49,6 +50,32 @@ SAMPLE_XML = """<?xml version="1.0"?>
 
 
 class ConversionTests(unittest.TestCase):
+    # Check both active moves and the disabled third move after uncommenting only its own block.
+    def check_operators(self, xml, total, likelihood_id="treeLikelihood"):
+        active = ET.fromstring(xml).findall("operators/divisionModelOperator")
+        self.assertEqual([op.get("mode") for op in active], ["selector", "heights"])
+        self.assertAlmostEqual(sum(float(op.get("weight")) for op in active), total)
+        self.assertAlmostEqual(float(active[1].get("weight")), 2 * float(active[0].get("weight")))
+        self.assertNotIn("k", active[0].attrib)
+        self.assertNotIn("b", active[0].attrib)
+        self.assertNotIn("k", active[1].attrib)
+        self.assertIn("rebalance the three weights", xml)
+        enabled, count = re.subn(
+            r'<!--\s*(<divisionModelOperator mode="joint".*?</divisionModelOperator>)\s*-->',
+            r'\1', xml, flags=re.DOTALL,
+        )
+        self.assertEqual(count, 1)
+        operators = ET.fromstring(enabled).findall("operators/divisionModelOperator")
+        self.assertEqual(len(operators), 3)
+        for op in operators:
+            self.assertEqual(op.find("modelAveragingCenancestorTreeLikelihood").get("idref"), likelihood_id)
+        self.assertEqual(operators[2].get("b"), active[1].get("b"))
+        # Forward order C-D, C-S, C-B, D-S, D-B, S-B in the six-cell calibration.
+        self.assertEqual([round(float(v), 6) for v in operators[2].get("b").split()],
+                         [0.240511, 0.553272, 0.168592, 0.318577, -0.038356, -0.317799])
+        self.assertEqual([round(float(v), 6) for v in operators[2].get("k").split()],
+                         [0.966781, 0.928424, 0.853762, 0.957159, 0.875230, 0.907415])
+
     def test_default_conversion(self):
         converted = converter.convert_xml(SAMPLE_XML)
         ET.fromstring(converted)
@@ -56,9 +83,10 @@ class ConversionTests(unittest.TestCase):
         self.assertIn("<modelAveragingCenancestorTreeLikelihood", converted)
         self.assertNotIn('divisionModel="fission"', converted)
         self.assertIn('id="divisionModel" value="0" lower="0" upper="3"', converted)
-        self.assertIn('uniformIntegerOperator lower="0" upper="3" weight="0.5"', converted)
+        self.check_operators(converted, 3.0)
+        self.assertNotIn("uniformIntegerOperator", converted)
         self.assertIn('divisionModelPrior weights="1.0 1.0 1.0 1.0"', converted)
-        self.assertEqual(converted.count('<parameter idref="divisionModel"/>'), 4)
+        self.assertEqual(converted.count('<parameter idref="divisionModel"/>'), 3)
         self.assertNotIn("marginalLikelihoodEstimator", converted)
         self.assertNotIn("Power-posterior sampling for MLE estimation", converted)
         self.assertIn("harmonicMeanAnalysis", converted)
@@ -77,11 +105,43 @@ class ConversionTests(unittest.TestCase):
                     preserve_mle=True,
                 )
                 self.assertIn(f'id="divisionModel" value="{expected}"', converted)
-                self.assertIn('weight="2.25"', converted)
+                self.check_operators(converted, 2.25)
                 self.assertIn('weights="0.0 1.0 2.0 3.0"', converted)
                 self.assertIn("marginalLikelihoodEstimator", converted)
                 self.assertIn('fileName="results/run.MLE.divisionModelAveraged.log"', converted)
                 self.assertIn("harmonicMeanAnalysis", converted)
+
+    # A converted XML can use its own likelihood ID. The new blocks must reference it.
+    def test_custom_likelihood_id(self):
+        xml = SAMPLE_XML.replace('="treeLikelihood"', '="dataLikelihood"')
+        self.check_operators(converter.convert_xml(xml, operator_weight=0.5), 0.5, "dataLikelihood")
+        with self.assertRaisesRegex(converter.ConversionError, "likelihood id"):
+            converter.convert_xml(SAMPLE_XML.replace(' id="treeLikelihood"', ''))
+
+    # Exercise the original generator's two CLI paths using the bundled five-tip alignment.
+    def test_generator_sampling_flag(self):
+        folder = Path(__file__).resolve().parent / "XMLgenerator"
+        command = [sys.executable, str(folder / "methylationBetas2xml.py"), "--age", "45",
+                   "--input", str(folder / "test.csv"), "--output", "sample"]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory, "sample.xml")
+            subprocess.run(command, cwd=directory, check=True)
+            fixed = ET.parse(path)
+            self.assertIsNotNone(fixed.find("cenancestorTreeLikelihood"))
+            self.assertIsNone(fixed.find(".//divisionModel"))
+            self.assertIsNone(fixed.find(".//divisionModelOperator"))
+            self.assertIsNone(fixed.find(".//divisionModelPrior"))
+
+            subprocess.run(command + ["--sampleDivisionModel"], cwd=directory, check=True)
+            sampled = path.read_text()
+            self.check_operators(sampled, 3.0)
+            root = ET.fromstring(sampled)
+            self.assertIsNone(root.find(".//cenancestorTreeLikelihood"))
+            self.assertEqual(root.find(".//divisionModel/parameter").get("value"), "0")
+            self.assertEqual(root.find(".//divisionModelPrior").get("weights"), "1.0 1.0 1.0 1.0")
+            self.assertEqual(len(root.findall('.//log/parameter[@idref="divisionModel"]')), 2)
+            self.assertEqual(root.find(".//likelihood/modelAveragingCenancestorTreeLikelihood").get("idref"),
+                             "treeLikelihood")
 
     def test_output_target_renaming(self):
         cases = {
@@ -142,7 +202,8 @@ class CommandLineTests(unittest.TestCase):
             ["-w", "1.25", "-p", "4 3 2 1", "-m", "split-fission", "--MLE"]
         )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn('weight="1.25"', output)
+        moves = ET.fromstring(output).findall("operators/divisionModelOperator")
+        self.assertAlmostEqual(sum(float(op.get("weight")) for op in moves), 1.25)
         self.assertIn('weights="4.0 3.0 2.0 1.0"', output)
         self.assertIn('value="3"', output)
         self.assertIn("marginalLikelihoodEstimator", output)

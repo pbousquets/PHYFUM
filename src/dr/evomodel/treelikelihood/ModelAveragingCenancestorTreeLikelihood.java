@@ -23,6 +23,7 @@ import dr.evolution.datatype.AFsequence;
 import dr.evomodel.branchratemodel.CenancestorBranchRateModel;
 import dr.evomodel.sitemodel.SiteModel;
 import dr.evomodel.substmodel.AbstractGeneralFrequencyModel;
+import dr.evomodel.substmodel.FlipFlopModel;
 import dr.evomodel.tree.TreeModel;
 import dr.inference.model.Parameter;
 import dr.inference.model.Variable;
@@ -86,6 +87,14 @@ public class ModelAveragingCenancestorTreeLikelihood extends CenancestorTreeLike
 
     public int getDivisionModel() {
         return ModelAveragingCenancestorLikelihoodCore.getDivisionModelIndex(divisionModel);
+    }
+
+    /** Bind model-switch operators to the same lambda that determines the branch likelihoods. */
+    public Variable<Double> getLambdaParameter() {
+        if (!(siteModel.getSubstitutionModel() instanceof FlipFlopModel)) {
+            throw new IllegalArgumentException("A height translation requires a flipflopModel");
+        }
+        return ((FlipFlopModel) siteModel.getSubstitutionModel()).getLambdaParameter();
     }
 
     @Override

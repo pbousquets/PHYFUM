@@ -137,10 +137,10 @@
 	</modelAveragingCenancestorTreeLikelihood>
 
 	<operators id="operators" optimizationSchedule="default">
-		<!-- This proposal is uniform on 0..3 and therefore has log Hastings ratio 0. -->
-		<uniformIntegerOperator lower="0" upper="3" weight="3.0">
-			<parameter idref="divisionModel"/>
-		</uniformIntegerOperator>
+		<!-- This example holds the tree and rates fixed and switches to one of the other three models. -->
+		<divisionModelOperator mode="selector" weight="3.0">
+			<modelAveragingCenancestorTreeLikelihood idref="treeLikelihood"/>
+		</divisionModelOperator>
 	</operators>
 
 	<mcmc id="mcmc" chainLength="10000" autoOptimize="true"

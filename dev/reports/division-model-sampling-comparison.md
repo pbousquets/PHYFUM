@@ -201,9 +201,27 @@ The median summed elapsed times were **346.5 minutes for MCMC and 714.2 for MC3*
 
 We checked sensitivity to the simulation grid by first taking the median of the indicator ratios within each dataset, then resampling the 50 generating (λ, μ, γ) settings 2,000 times with replacement. Each sampled setting retained all its datasets and both methods. The central 95% of the resampled median ratios was 0.982–1.023 for indicator ESS and 0.467–0.489 for indicator ESS per hour. The mean change rate increased by 0.295 per 1,000 intervals (0.118–0.524). These ranges describe sensitivity to the settings represented in this grid.
 
+### How does model ESS compare with the other parameters?
+
+We gave each of the 354 datasets with a matched, varying model indicator one vote. Within each dataset we took the median bulk ESS over its eligible binary indicators separately for each sampler. We matched those values to the original parameter diagnostics for the same dataset. The table gives medians across datasets. The earlier values of 404 and 407 weight all 1,032 indicators equally, giving more weight to datasets with more varying models.
+
+| Series at six cells | MCMC | MC3 |
+|---|---:|---:|
+| Division-model indicator, median within dataset | 316 | 333 |
+| Minimum across the original diagnostic panel | 964 | 945 |
+| Replacement rate λ | 1,130 | 1,128 |
+| Methylation rate μ | 2,106 | 2,116 |
+| Demethylation rate γ | 2,253 | 2,291 |
+| Log likelihood | 1,831 | 1,847 |
+| Stem length | 7,640 | 7,626 |
+
+The median model-indicator ESS was lower than the minimum across the original diagnostic panel in 283/354 MCMC and 293/354 MC3 comparisons. Restricting the comparison to the 318 datasets where both runs passed the original screen gave 258/318 and 262/318. Median indicator ESS was below 200 on 91 and 99 of those 318 datasets, respectively. The remaining 246 of the original 600 datasets lacked an indicator varying in both seeds of both samplers. Their model ESS remains unassessed.
+
+This supports giving switches more opportunities. With 78.75 units of other operator weight in the XML generator, total switch weights of 0.5 and 3 give proposal frequencies of 0.63% and 3.67%. We chose 3 as a starting value, divided between the selector (1) and selector plus heights (2). The new moves also exclude the current model. These historical runs cannot separate the effects of a higher attempt rate, omitting self-proposals and moving heights. Their relative benefits require matched runs with the new operators and a comparison of ESS per hour.
+
 ### What the operator and temperature records establish
 
-The [uniform integer operator](../../src/dr/inference/operators/UniformIntegerOperator.java) can draw the current model. With four equiprobable labels a quarter of proposals leave it unchanged in expectation. The job summaries gave median selector acceptance of 25.85% for MCMC and 25.87% for MC3. Even chains with a constant retained selector had medians of 25.23% and 25.08%. The reported fractions include burn-in and self-proposals. They cannot be read as model-switch probabilities. The MCMC operator files agreed with the job outputs and reported a median of 4,684 attempts. MC3 reported a probability without an attempt count.
+The archived simulations used the [uniform integer operator](../../src/dr/inference/operators/UniformIntegerOperator.java), which could draw the current model. With four equiprobable labels a quarter of proposals left it unchanged in expectation. The job summaries gave median selector acceptance of 25.85% for MCMC and 25.87% for MC3. Even chains with a constant retained selector had medians of 25.23% and 25.08%. The reported fractions include burn-in and self-proposals. They cannot be read as model-switch probabilities. The MCMC operator files agreed with the job outputs and reported a median of 4,684 attempts. MC3 reported a probability without an attempt count.
 
 The MC3 jobs lack event-by-event swap logs. The [MC3 logger](../../src/dr/inference/mcmcmc/MCMCMC.java) brackets the score of the physical chain holding the cold temperature every 1,000 states. We verified the bracketed score against the accompanying cold posterior and matched the selector at all 270,000 retained states shared by this output and the parameter logs. With two chains, a change of bracket position implies an odd number of accepted exchanges. An unchanged position allows zero or an even number.
 
@@ -846,7 +864,7 @@ For a three-cell pilot, keep a selector-only operator available for all pairs. G
 
 ## Next test in PHYFUM2
 
-The traces establish how often the recorded model changed and how well its posterior probability was estimated in the regions the chains visited. The open question is whether the proposed move improves exploration in a live chain. After migration, compare the current selector, the height translation and the joint move on matched inputs. Record proposed and accepted model changes separately from self-proposals and temperature exchanges, including the direction of each change. Compare indicator ESS per CPU-hour, model recovery and severe disagreements, keeping all four models reachable. The existing results provide a baseline for that experiment.
+The three [division-model operator modes](crypt-division-model-averaging.md) now run in PHYFUM. The short integration tests establish that these modes execute. After migration, compare the selector, the height translation and the joint move on matched inputs, holding total switch weight constant before comparing weights. Record proposed and accepted model changes separately from temperature exchanges, including the direction of each change. Compare indicator ESS per CPU-hour, model recovery and severe disagreements, keeping all four models reachable. The archived runs provide a baseline for that experiment.
 
 ## Reproduction
 
@@ -982,7 +1000,7 @@ The runs used R 4.6.1, data.table 1.18.6.1, ggplot2 4.0.3, ape 5.8.1, ragg 1.5.2
 | [Derive and test size-dependent coefficients](../../simulate/analysisScripts/divisionModelComparison/sizeTransfer.R) | `predictions.csv`, `coverage.csv`, `cohorts.csv`, `comparisons.csv`, `shifts.csv`, `plans.csv`, `terminal-*.csv`, `directions.csv`, `datasets.csv`, `acceptance.csv`, `acceptance-by-truth.csv`, `paired-gains.csv` and `division-model-size-transfer.png` |
 | [Read sampled jobs and check the four conflicts](../../simulate/analysisScripts/divisionModelComparison/sampledInputs.R) | `reference/`, `calibration.csv` and optional `replay/{chains,conflicts,replay-checks}.csv` |
 | [Reconstruct ordered histories](../../simulate/analysisScripts/divisionModelComparison/sampledMixing.R) | `chains.csv`, `visits.csv`, `edges.csv`, `trees.csv`, `indicators.csv`, `continuous.csv`, `conditional.csv`, `conflict-history.csv` and `conflict-heights.csv` |
-| [Pair the sampled runs](../../simulate/analysisScripts/divisionModelComparison/sampledSummary.R) | `sampled-runs.csv`, `switch-*.csv`, `residence.csv`, `indicator-*.csv`, `paired-indicators.csv`, `continuous-comparison.csv`, `topology-overlap.csv`, `conditional-shifts.csv`, `grid-sensitivity.csv` and `division-model-switching.png` |
+| [Pair the sampled runs](../../simulate/analysisScripts/divisionModelComparison/sampledSummary.R) | `sampled-runs.csv`, `switch-*.csv`, `residence.csv`, `indicator-comparison.csv`, `indicator-status.csv`, `indicator-parameter-ess.csv`, `paired-indicators.csv`, `continuous-comparison.csv`, `topology-overlap.csv`, `conditional-shifts.csv`, `grid-sensitivity.csv` and `division-model-switching.png` |
 | [Recover cold-chain positions and exchange opportunities](../../simulate/analysisScripts/divisionModelComparison/sampledExchange.R) | `cold-history.csv`, `cold-summary.csv`, `exchange-intervals.csv` and `exchange-rates.csv` |
 
 The size test stores chain, draw and replay records in `CD/` (primary), `CDextra/` (additional close C/D pairs) and `DS/` (all close D/S pairs). In the acceptance tables, `bare` changes only the selector, `six` uses the unchanged six-cell coefficients, `theory` uses the extrapolation, `path` uses the direct additive change and `local` estimates both coefficients from the other three-cell settings. In combinations such as `localSixK`, the first term identifies the height shift and the second identifies the multiplier. A `Height` suffix leaves λ unchanged. Probabilities in these files range from zero to one.

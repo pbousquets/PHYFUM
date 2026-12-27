@@ -8,7 +8,6 @@ package test.dr.evomodel.treelikelihood;
 
 import dr.evomodel.treelikelihood.DivisionModelPrior;
 import dr.inference.model.Parameter;
-import dr.inference.operators.UniformIntegerOperator;
 import junit.framework.TestCase;
 
 /**
@@ -45,20 +44,6 @@ public class DivisionModelPriorTest extends TestCase {
                 divisionModel, new double[]{1.0, 1.0, 0.0, 1.0});
 
         assertEquals(Double.NEGATIVE_INFINITY, prior.getLogLikelihood());
-    }
-
-    public void testUniformIntegerProposalHasZeroHastingsRatio() {
-        final Parameter divisionModel = new Parameter.Default(0.0);
-        divisionModel.addBounds(new Parameter.DefaultBounds(3.0, 0.0, 1));
-        final UniformIntegerOperator operator =
-                new UniformIntegerOperator(divisionModel, 0, 3, 1.0);
-
-        for (int i = 0; i < 100; i++) {
-            assertEquals(0.0, operator.doOperation(), 0.0);
-            final double value = divisionModel.getParameterValue(0);
-            assertEquals(Math.rint(value), value, 0.0);
-            assertTrue(value >= 0.0 && value <= 3.0);
-        }
     }
 
     public void testInvalidWeightsAreRejected() {

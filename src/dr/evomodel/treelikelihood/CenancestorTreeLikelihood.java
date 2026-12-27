@@ -404,6 +404,15 @@ public class CenancestorTreeLikelihood extends AbstractTreeLikelihood {
         return cenancestorBranch.getValue(0);
     }
 
+    /** Check the derived stem or origin before proposing a change to the root height. */
+    public final boolean isValidCenancestorPosition(double rootHeight) {
+        final double stem = branchRules ? getCenancestorBranch() : getCenancestorHeight() - rootHeight;
+        final double derived = branchRules ? rootHeight + stem : stem;
+        final Bounds<Double> bounds = (branchRules ? cenancestorHeight : cenancestorBranch).getBounds();
+        return stem > 0.0 && Double.isFinite(derived)
+                && derived >= bounds.getLowerLimit(0) && derived <= bounds.getUpperLimit(0);
+    }
+
     private final void updateCenancestorPosition() {
         if(branchRules){
             updateCenancestorHeight();

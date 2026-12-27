@@ -11,6 +11,11 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Match, Sequence
 
+if __package__:
+    from .XMLgenerator.divisionModelOperators import DEFAULT_WEIGHT, division_model_operators
+else:
+    from XMLgenerator.divisionModelOperators import DEFAULT_WEIGHT, division_model_operators
+
 
 MODEL_VALUES = {
     "identity": 0,
@@ -143,6 +148,7 @@ def add_division_model_to_likelihood(xml_text: str, initial_model: int) -> str:
     )
 
 
+# Bind all moves to the converted likelihood, including files with custom parameter IDs.
 def add_operator(xml_text: str, operator_weight: float) -> str:
     pattern = re.compile(
         r"(?P<line_indent>^[ \t]*)<operators\b(?P<attrs>[^>]*)>"
@@ -155,13 +161,11 @@ def add_operator(xml_text: str, operator_weight: float) -> str:
         raise ConversionError(f"expected exactly one operators definition; found {len(matches)}")
     match = matches[0]
     indent = child_indent(match.group("body"), match.group("line_indent"))
-    inner_indent = indent + indentation_unit(match.group("line_indent"), indent)
-    addition = (
-        f"{indent}<uniformIntegerOperator lower=\"0\" upper=\"3\" "
-        f"weight=\"{format_number(operator_weight)}\">\n"
-        f'{inner_indent}<parameter idref="divisionModel"/>\n'
-        f"{indent}</uniformIntegerOperator>\n"
-    )
+    likelihood = ET.fromstring(xml_text).find(".//modelAveragingCenancestorTreeLikelihood[@id]")
+    if likelihood is None or not likelihood.get("id"):
+        raise ConversionError("The division-model operators require a tree likelihood id")
+    addition = division_model_operators(likelihood.get("id"), operator_weight, indent,
+                                        indentation_unit(match.group("line_indent"), indent))
     body = insert_before_closing(match.group("body"), addition)
     replacement = (
         f'{match.group("line_indent")}<operators{match.group("attrs")}>'
@@ -289,7 +293,7 @@ def validate_xml(xml_text: str, description: str) -> None:
 
 def convert_xml(
     xml_text: str,
-    operator_weight: float = 0.5,
+    operator_weight: float = DEFAULT_WEIGHT,
     prior_weights: Sequence[float] = (1.0, 1.0, 1.0, 1.0),
     initial_model: int = 0,
     preserve_mle: bool = False,
@@ -315,7 +319,8 @@ def build_argument_parser() -> argparse.ArgumentParser:
     parser.add_argument("-i", "--input", required=True, type=Path, help="fixed-model XML")
     parser.add_argument("-o", "--output", required=True, type=Path, help="converted XML")
     parser.add_argument(
-        "-w", "--operator-weight", type=parse_operator_weight, default=0.5
+        "-w", "--operator-weight", type=parse_operator_weight, default=DEFAULT_WEIGHT,
+        help="total weight of the selector and height moves, split 1:2 (default %(default)s)",
     )
     parser.add_argument(
         "-p",

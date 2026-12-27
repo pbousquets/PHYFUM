@@ -2,7 +2,7 @@
 
 Created: 2026-07-28
 
-Last updated: 2026-07-31
+Last updated: 2026-12-26
 
 ## Purpose and model definition
 
@@ -29,13 +29,16 @@ currently accepts `AFsequence` data. Existing fixed-model
 | Tree-likelihood model and selector events | `src/dr/evomodel/treelikelihood/ModelAveragingCenancestorTreeLikelihood.java` |
 | Shared-buffer likelihood core and pruning dispatch | `src/dr/evomodel/treelikelihood/ModelAveragingCenancestorLikelihoodCore.java` |
 | Categorical prior | `src/dr/evomodel/treelikelihood/DivisionModelPrior.java` |
+| Selector, height and joint proposals | `src/dr/evomodel/operators/DivisionModelOperator.java` |
+| Operator XML parser | `src/dr/evomodelxml/operators/DivisionModelOperatorParser.java` |
+| Shared weights and coefficients | `simulate/XMLgenerator/divisionModelOperators.py` |
 | Tree-likelihood XML parser | `src/dr/evomodelxml/treelikelihood/ModelAveragingCenancestorTreeLikelihoodParser.java` |
 | Prior XML parser | `src/dr/evomodelxml/treelikelihood/DivisionModelPriorParser.java` |
 | Parser registration | `src/dr/app/beast/release_parsers.properties` |
 | Runnable example | `examples/release/flipflop/modelAveraging.xml` |
 | Core equivalence and state tests | `src/test/dr/evomodel/treelikelihood/ModelAveragingCenancestorLikelihoodCoreTest.java` |
-| Complete likelihood tests | `src/test/dr/evomodel/treelikelihood/ModelAveragingCenancestorTreeLikelihoodTest.java` |
-| Prior and operator tests | `src/test/dr/evomodel/treelikelihood/DivisionModelPriorTest.java` |
+| Complete likelihood and operator tests | `src/test/dr/evomodel/treelikelihood/ModelAveragingCenancestorTreeLikelihoodTest.java` |
+| Prior tests | `src/test/dr/evomodel/treelikelihood/DivisionModelPriorTest.java` |
 
 ## Architecture and buffer ownership
 
@@ -90,8 +93,8 @@ Delegation preserves the fixed cores' numerical calculations and their current
 
 The constructor requires a scalar selector, validates that its current value
 is an exact integer from 0 through 3, and attaches bounds `[0,3]`. Bounds alone
-do not enforce integrality because BEAST's `Parameter` stores doubles; the
-configured integer operator supplies valid MCMC proposals.
+do not enforce integrality because BEAST stores doubles. The division-model
+operator proposes only integer codes.
 
 `getDivisionModelIndex(...)` both validates and returns the selector.
 `validateDivisionModel(...)` is used where only validation is intended, making
@@ -114,7 +117,9 @@ The order of operations is important:
 1. Before an operator runs, BEAST calls `storeModelState()`.
 2. Core `storeState()` stores matrix/partial buffer indices and copies
    `currentDivisionModel` into `storedDivisionModel`.
-3. `uniformIntegerOperator` calls `Parameter.setParameterValue(...)`.
+3. `DivisionModelOperator` checks the proposed tree and rate when applicable,
+   applies the continuous changes and calls `Parameter.setParameterValue(...)`
+   on the selector.
 4. The parameter writes the proposed value before firing its listener.
 5. `isUpdatingDivisionModel()` therefore reads the new proposal with
    `getDivisionModelIndex(...)`, while `currentDivisionModel` still contains
@@ -138,24 +143,29 @@ model-averaging tree likelihood explicitly stores and restores the selector
 cache; the parent likelihood marks nodes for recalculation as usual. Both modes
 are covered by rejection tests.
 
-## Avoiding unnecessary self-proposal recalculation
+## Generating XML
 
-BEAST's existing `uniformIntegerOperator` samples uniformly over all four
-categories, including the current value. This is a symmetric proposal with log
-Hastings ratio `0.0`.
+By default `simulate/XMLgenerator/methylationBetas2xml.py` fixes Cloning.
+Use `--sampleDivisionModel` to start in Cloning and sample all four models
+with equal prior weights. For example, from the repository root run
 
-`isUpdatingDivisionModel()` compares the proposed selector with the cached
-current selector. If they are equal, it returns `false` without changing the
-cache. The tree-likelihood handler then leaves all node flags unchanged, so the
-MCMC iteration represents the same state without repeating a full-tree pruning
-calculation. The proposal distribution and Hastings ratio are unchanged.
+```bash
+python3 simulate/XMLgenerator/methylationBetas2xml.py \
+    --input simulate/XMLgenerator/test.csv --age 45 --stemCells 6 \
+    --sampleDivisionModel --output sample
+```
+
+For existing fixed analyses use the [XML converter](division-model-averaging-xml-converter.md).
+Both tools use the same proposal definitions. The generator includes the
+selector in the tree likelihood, prior and both parameter logs.
 
 ## XML interface
 
-The new likelihood is declared with:
+The likelihood owns the selector, tree and substitution model referenced by
+each operator.
 
 ```xml
-<modelAveragingCenancestorTreeLikelihood id="treeLikelihood">
+<modelAveragingCenancestorTreeLikelihood id="treeLikelihood" heightRules="true">
     ...
     <divisionModel>
         <parameter id="divisionModel" value="0" lower="0" upper="3"/>
@@ -164,16 +174,52 @@ The new likelihood is declared with:
 </modelAveragingCenancestorTreeLikelihood>
 ```
 
-The selector is operated on with BEAST's existing uniform integer operator:
+Each `divisionModelOperator` chooses uniformly among the other three models.
+The reverse selection probability is also 1/3. The XML contains independent
+schedule entries, so BEAST reports each mode separately. The generated
+entries below show rounded coefficients for readability.
 
 ```xml
-<uniformIntegerOperator lower="0" upper="3" weight="3.0">
-    <parameter idref="divisionModel"/>
-</uniformIntegerOperator>
+<divisionModelOperator mode="selector" weight="1.0">
+    <modelAveragingCenancestorTreeLikelihood idref="treeLikelihood"/>
+</divisionModelOperator>
+<divisionModelOperator mode="heights" weight="2.0"
+        b="0.240511 0.553272 0.168592 0.318577 -0.038356 -0.317799">
+    <modelAveragingCenancestorTreeLikelihood idref="treeLikelihood"/>
+</divisionModelOperator>
+<!-- If enabling the joint move, rebalance the three weights to total 3.0. -->
+<!--
+<divisionModelOperator mode="joint" weight="1.5"
+        b="0.240511 0.553272 0.168592 0.318577 -0.038356 -0.317799"
+        k="0.966781 0.928424 0.853762 0.957159 0.875230 0.907415">
+    <modelAveragingCenancestorTreeLikelihood idref="treeLikelihood"/>
+</divisionModelOperator>
+-->
 ```
 
-The selector should be included in an output log so posterior model
-probabilities can be estimated from its sampled frequencies.
+The vectors use the forward order **C → D, C → S, C → B, D → S, D → B,
+S → B**. C denotes Cloning, D Double-split, S Split-double and B Budding.
+We calibrated the coefficients on [all passing six-cell fixed pairs](division-model-sampling-comparison.md).
+Both tools use this calibration for every stem-cell count. It remains fixed
+even with `autoOptimize="true"`.
+
+- `selector` changes only the model and takes no coefficients.
+- `heights` requires six finite b values. It translates every internal
+  height, including the root, by −b/λ at the current λ. Tips stay fixed.
+- `joint` requires six b and six positive finite k values. It sets λ′ = kλ
+  and translates the same heights by −b/√(λλ′). The log Hastings correction
+  is log k. The other two modes return zero.
+
+The reverse uses −b and 1/k. With `heightRules="true"` PHYFUM recomputes
+stem length from the fixed origin and the moved root. The operator rejects
+nonpositive branches and checks the rate and tree bounds. BEAST restores
+rejected changes through its usual model state machinery. Independently
+moving λ with the existing continuous operators remains enabled.
+
+The default active weights are 1 and 2. To try the joint move, remove the XML
+comment delimiters enclosing its block and change the other weights to 0.5 and
+1.0, for example. This keeps their ratio and the total of 3. These are initial
+scheduling choices. The replay measured conditional acceptance only.
 
 ## Division-model prior
 
@@ -208,7 +254,8 @@ Future changes should preserve the following:
 - Store and restore the cached selector for both `storePartials` modes.
 - A real selector change must invalidate all nodes because shared partials were
   calculated under the previous model.
-- A same-selector proposal must not invalidate nodes.
+- Every division-model operator must propose a different selector. Repeated
+  notifications of the same value must leave the cache intact.
 - Preserve fixed-core behavior, including unsupported pruning variants.
 - Adding another model requires updating `MODEL_COUNT`, numeric constants,
   delegate construction, prior validation/documentation, XML comments, and
@@ -216,25 +263,15 @@ Future changes should preserve the following:
 
 ## Verification
 
-The following checks passed:
+We compiled with `ant compile-all` and ran the three Java test classes listed
+above. Their 13 tests covered the four likelihood cores, prior weights,
+all 12 directed switches in each mode, both partial-storage settings,
+rejection and restoration, coefficient validation and branch bounds.
 
-- `ant compile-all`.
-- Four core tests covering all fixed-core equivalence comparisons, cached
-  update detection, invalid selectors, and forced pruning after cache restore.
-- Two complete tree-likelihood tests covering all four fixed likelihoods and
-  proposal rejection with both `storePartials=true` and `false`.
-- Five prior/operator tests covering equal and unequal weights, zero weights,
-  invalid weights, integer support, and the zero Hastings ratio.
-- An initial 10,000-state smoke run with:
-
-  ```text
-  dr.app.beast.BeastMain -beagle_off -overwrite -seed 12345 \
-      examples/release/flipflop/modelAveraging.xml
-  ```
-
-  The run completed in 0.296 seconds. All four selector values appeared in the
-  log. The division-model operator made 9,900 proposals with acceptance
-  probability 0.7921.
+The compact example uses only the selector so that continuous coordinates
+remain fixed. With `-beagle_off -seed 12345`, the 10,000-state example visited
+all four models. Generated three- and six-cell XML also ran under MCMC.
+A three-cell test with the joint entry enabled ran under MCMC and two-chain MC3.
 
 The existing `ant junit_flipflop` target retained its baseline result: all
 discoverable tests pass, while `TestSubstitutionModelEmpiricalFrequencies`
@@ -244,5 +281,6 @@ cannot be discovered because the source declares package
 
 ## Deferred validation
 
-Posterior model frequencies have not yet been compared with the existing
-independent fixed-model simulation runs. That is the next validation phase.
+The [simulation study](division-model-sampling-comparison.md) compared
+the original sampler with fixed-model fits. The new operator weights and
+mixing improvements still need evaluation in matched full runs.

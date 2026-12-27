@@ -124,6 +124,26 @@ indicatorComparison <- function(x,z,out){
   list(pairs=w,summary=tab)
 }
 
+# Give each dataset one vote when comparing model-indicator ESS with other diagnostics.
+# Use only the same indicators observed to vary in both seeds of both samplers.
+indicatorParameterESS <- function(pairs,details,out){
+  med <- pairs[,.(MCMC=median(bulk_MCMC),MC3=median(bulk_MC3)),by=.(id,both)]
+  ind <- melt(med,id.vars=c("id","both"),variable.name="method",value.name="indicator",
+              variable.factor=FALSE)
+  raw <- details[!param %in% c("PD_treeTopology","divisionModel"),.(id,method,param,essB)]
+  checkKey(raw,c("id","method","param"),"diagnostic series")
+  minimum <- raw[,.(param="minimum",essB=min(essB,na.rm=TRUE)),by=.(id,method)]
+  z <- merge(ind,rbind(raw,minimum),by=c("id","method"))
+  if(z[param=="minimum",.N]!=nrow(ind) || any(!is.finite(z$indicator)))
+    stop("Unmatched or undefined model-indicator ESS")
+  groups <- rbindlist(list(all=z,passing=z[both==TRUE]),idcol="cohort")
+  tab <- groups[is.finite(essB),.(n=.N,indicatorESS=median(indicator),parameterESS=median(essB),
+                lower=sum(indicator<essB),indicatorBelow200=sum(indicator<200),
+                parameterBelow200=sum(essB<200)),by=.(cohort,method,param)]
+  fwrite(tab,file.path(out,"indicator-parameter-ess.csv"))
+  tab
+}
+
 # Describe complete interior stretches separately from the longest observed stretch, which
 # may touch an endpoint. Count each unordered model pair once per adjacent recorded change.
 sampledResidence <- function(x,z,out){

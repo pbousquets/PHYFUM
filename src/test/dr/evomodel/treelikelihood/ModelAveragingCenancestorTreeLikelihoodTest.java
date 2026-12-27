@@ -13,6 +13,8 @@ import dr.evolution.tree.Tree;
 import dr.evolution.util.Taxa;
 import dr.evolution.util.Taxon;
 import dr.evomodel.branchratemodel.StrictClockCenancestorBranchRates;
+import dr.evomodel.operators.DivisionModelOperator;
+import dr.evomodel.operators.DivisionModelOperator.Mode;
 import dr.evomodel.sitemodel.GammaSiteModel;
 import dr.evomodel.substmodel.FlipFlopModel;
 import dr.evomodel.substmodel.FrequencyModel;
@@ -23,6 +25,8 @@ import dr.evomodel.treelikelihood.TipStatesModel;
 import dr.inference.model.Model;
 import dr.inference.model.Parameter;
 import dr.inference.model.Variable;
+import dr.inference.operators.OperatorFailedException;
+import dr.math.MathUtils;
 import junit.framework.TestCase;
 
 import java.util.ArrayList;
@@ -67,6 +71,117 @@ public class ModelAveragingCenancestorTreeLikelihoodTest extends TestCase {
         }
     }
 
+    /** Check all directed transitions against the replay formula and reject each proposed state. */
+    public void testDivisionModelOperators() throws Exception {
+        // Signed, one-based coefficient index for selector order C, B, D, S.
+        final int[][] pair = {{0,3,1,2}, {-3,0,-5,-6}, {-1,5,0,4}, {-2,6,-4,0}};
+        final double[] b = {0.1, 0.2, 0.3, 0.4, -0.05, -0.15};
+        final double[] k = {0.95, 0.9, 0.85, 0.8, 0.75, 0.7};
+        MathUtils.setSeed(47261L);
+        for (boolean store : new boolean[]{true, false}) {
+            for (int from = 0; from < 4; from++) {
+                final ModelAveragingCenancestorTreeLikelihood likelihood =
+                        createAveragingLikelihood(from, store, true).likelihood;
+                final TreeModel tree = likelihood.getTreeModel();
+                final double ll = likelihood.getLogLikelihood();
+                final double rate = likelihood.getLambdaParameter().getValue(0);
+                final double[] heights = new double[tree.getNodeCount()];
+                for (int i = 0; i < heights.length; i++) heights[i] = tree.getNodeHeight(tree.getNode(i));
+                for (Mode mode : Mode.values()) {
+                    final DivisionModelOperator move = new DivisionModelOperator(likelihood, mode, 1.0,
+                            mode == Mode.SELECTOR ? null : b, mode == Mode.JOINT ? k : null);
+                    // Start with the source bit set and require all four bits at the end.
+                    int seen = 1 << from;
+                    for (int attempt = 0; attempt < 100 && seen != 15; attempt++) {
+                        likelihood.storeModelState();
+                        final double logHastings = move.doOperation();
+                        final int to = likelihood.getDivisionModel();
+                        assertTrue(to != from);
+                        seen |= 1 << to;
+                        final int entry = pair[from][to];
+                        final int index = Math.abs(entry) - 1;
+                        final double multiplier = mode != Mode.JOINT ? 1 : entry > 0 ? k[index] : 1 / k[index];
+                        final double delta = mode == Mode.SELECTOR ? 0 :
+                                -Math.signum(entry) * b[index] / (rate * Math.sqrt(multiplier));
+                        assertEquals(Math.log(multiplier), logHastings, 1e-14);
+                        assertEquals(rate * multiplier, likelihood.getLambdaParameter().getValue(0), 1e-14);
+                        assertEquals(1.0 - delta, likelihood.getCenancestorBranch(), 1e-12);
+                        for (int i = 0; i < heights.length; i++) {
+                            final double shift = tree.isExternal(tree.getNode(i)) ? 0 : delta;
+                            assertEquals(heights[i] + shift, tree.getNodeHeight(tree.getNode(i)), 1e-12);
+                        }
+                        final double changed = likelihood.getLogLikelihood();
+                        assertTrue(Double.isFinite(changed));
+                        likelihood.makeDirty();
+                        assertEquals(changed, likelihood.getLogLikelihood(), 1e-10);
+                        likelihood.restoreModelState();
+                        assertEquals(from, likelihood.getDivisionModel());
+                        assertEquals(rate, likelihood.getLambdaParameter().getValue(0), 0.0);
+                        assertEquals(1.0, likelihood.getCenancestorBranch(), 1e-12);
+                        for (int i = 0; i < heights.length; i++) {
+                            assertEquals(heights[i], tree.getNodeHeight(tree.getNode(i)), 0.0);
+                        }
+                        likelihood.makeDirty();
+                        assertEquals(ll, likelihood.getLogLikelihood(), 1e-10);
+                    }
+                    assertEquals(15, seen);
+                }
+            }
+        }
+    }
+
+    /** Require a complete, finite calibration for exactly the coordinates that move. */
+    public void testDivisionModelCoefficients() throws Exception {
+        final ModelAveragingCenancestorTreeLikelihood likelihood =
+                createAveragingLikelihood(0, true, true).likelihood;
+        final double[] b = new double[6];
+        final double[] k = {1, 1, 1, 1, 1, 1};
+        assertInvalidMove(likelihood, Mode.SELECTOR, b, null);
+        assertInvalidMove(likelihood, Mode.HEIGHTS, null, null);
+        assertInvalidMove(likelihood, Mode.HEIGHTS, b, k);
+        assertInvalidMove(likelihood, Mode.JOINT, b, null);
+        assertInvalidMove(likelihood, Mode.JOINT, null, k);
+        assertInvalidMove(likelihood, Mode.JOINT, new double[5], k);
+        assertInvalidMove(likelihood, Mode.JOINT, b, new double[7]);
+        for (double invalid : new double[]{0, -1, Double.NaN, Double.POSITIVE_INFINITY}) {
+            k[5] = invalid;
+            assertInvalidMove(likelihood, Mode.JOINT, b, k);
+        }
+        b[0] = Double.NaN;
+        assertInvalidMove(likelihood, Mode.HEIGHTS, b, null);
+    }
+
+    /** Invalid operator settings must fail at construction, before starting the chain. */
+    private void assertInvalidMove(ModelAveragingCenancestorTreeLikelihood likelihood, Mode mode,
+                                   double[] b, double[] k) {
+        try {
+            new DivisionModelOperator(likelihood, mode, 1.0, b, k);
+            fail("Expected invalid coefficients for " + mode);
+        } catch (IllegalArgumentException expected) {
+            // The XML parser reports this validation error to the user.
+        }
+    }
+
+    /** Reject invalid tip, origin and rate proposals before writing to any of the coordinates. */
+    public void testDivisionModelProposalBounds() throws Exception {
+        final ModelAveragingCenancestorTreeLikelihood likelihood =
+                createAveragingLikelihood(0, true, true).likelihood;
+        for (double height : new double[]{2.0, -2.0, 0.0}) {
+            final double[] b = {height, height, height, 0, 0, 0};
+            final double[] k = height == 0 ? new double[]{3, 3, 3, 1, 1, 1} : null;
+            final DivisionModelOperator move = new DivisionModelOperator(likelihood,
+                    k == null ? Mode.HEIGHTS : Mode.JOINT, 1, b, k);
+            try {
+                move.doOperation();
+                fail("Expected an invalid proposal");
+            } catch (OperatorFailedException expected) {
+                assertEquals(0, likelihood.getDivisionModel());
+                assertEquals(0.95, likelihood.getLambdaParameter().getValue(0), 0.0);
+                assertEquals(1.0, likelihood.getCenancestorBranch(), 1e-12);
+            }
+        }
+    }
+
     private CenancestorTreeLikelihood createFixedLikelihood(String divisionModel)
             throws Exception {
         final Components components = createComponents();
@@ -84,6 +199,12 @@ public class ModelAveragingCenancestorTreeLikelihoodTest extends TestCase {
 
     private AveragingLikelihood createAveragingLikelihood(int model, boolean storePartials)
             throws Exception {
+        return createAveragingLikelihood(model, storePartials, false);
+    }
+
+    /** Use a fixed origin for proposal tests and the original fixed stem for equivalence tests. */
+    private AveragingLikelihood createAveragingLikelihood(int model, boolean storePartials,
+                                                          boolean heightRules) throws Exception {
         final Components components = createComponents();
         final Parameter divisionModel = new Parameter.Default((double) model);
         final ModelAveragingCenancestorTreeLikelihood likelihood =
@@ -92,7 +213,7 @@ public class ModelAveragingCenancestorTreeLikelihoodTest extends TestCase {
                         components.branchRates, components.errorModel,
                         new Parameter.Default("cenancestorHeight", 3.0, 0.0, 100.0),
                         new Parameter.Default("cenancestorBranch", 1.0, 0.0, 100.0), null,
-                        divisionModel, false, false, storePartials, true, false, false);
+                        divisionModel, false, false, storePartials, true, false, heightRules);
         return new AveragingLikelihood(likelihood, divisionModel);
     }
 
@@ -137,7 +258,7 @@ public class ModelAveragingCenancestorTreeLikelihoodTest extends TestCase {
         final FrequencyModel frequencyModel = new FrequencyModel(dataType, frequencies);
         final FlipFlopModel substitutionModel = new FlipFlopModel(
                 "test", dataType, stemCellParameter,
-                new Parameter.Default(0.05), new Parameter.Default(0.95),
+                new Parameter.Default(0.05), new Parameter.Default("lambda", 0.95, 0.0, 2.0),
                 new Parameter.Default(0.05), false, true, frequencyModel);
         final GammaSiteModel siteModel = new GammaSiteModel(substitutionModel);
         final StrictClockCenancestorBranchRates branchRates =

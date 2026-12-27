@@ -253,5 +253,10 @@ public class FlipFlopModel extends ComplexSubstitutionModel implements Likelihoo
         }
     }
 
+    /** Return the replacement rate sampled by the substitution model. */
+    public Variable<Double> getLambdaParameter() {
+        return lambdaParam;
+    }
+
     public double[][] getAmat(){return amat;}
 }
