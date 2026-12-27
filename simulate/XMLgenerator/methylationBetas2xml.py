@@ -39,6 +39,7 @@ class CustomCommand(click.Command):
 @click.option("--age", cls=CustomOption, required=True, help="Samples age in years", type=float, help_group="Inputs")
 @click.option("--input", cls=CustomOption, required=True, help="Methylation array beta values in CSV format", type=str, help_group="Inputs")
 @click.option("--stemCells", "stemCells", cls=CustomOption, default=3, help="Initial value for the stemCells parameter", type=int, help_group="Init")
+@click.option("--sampleDivisionModel", "sampleDivisionModel", cls=CustomOption, is_flag=True, default=False, help="Sample the division model using the S = 6 operator calibration. The default fixes Cloning.", help_group="Init")
 @click.option("--delta", cls=CustomOption, default=0.2, help="Initial value for the delta parameter", type=float, help_group="Init")
 @click.option("--eta", cls=CustomOption, default=0.7, help="Initial value for the eta parameter", type=float, help_group="Init")
 @click.option("--kappa", cls=CustomOption, default=50, help="Initial value for the kappa parameter", type=float, help_group="Init")
@@ -107,6 +108,7 @@ def main(
     nu: float = None,
     zeta: float = None,
     mrca_sampling: bool = False,
+    sampleDivisionModel: bool = False,
 ) -> None:
     if not four_rates and (nu is not None or zeta is not None):
         raise click.UsageError("--nu and --zeta require --four-rates.")
@@ -124,7 +126,8 @@ def main(
                         mu=mu, gamma=gamma, Lambda=Lambda, popSize=popSize,
                         four_rates=four_rates, nu=nu, zeta=zeta, mrca_sampling=mrca_sampling)
     XMLfile.addSamples(myobj)
-    XMLfile.buildDoc(output, iterations=iterations, sampling=sampling, screenSampling=screenSampling, mle=mle, mle_ss=mle_ss, mle_ps=mle_ps, hme=hme, mle_iterations=mle_iterations, mle_sampling=mle_sampling)
+    XMLfile.buildDoc(output, iterations=iterations, sampling=sampling, screenSampling=screenSampling, mle=mle, mle_ss=mle_ss, mle_ps=mle_ps, hme=hme, mle_iterations=mle_iterations, mle_sampling=mle_sampling,
+                     sampleDivisionModel=sampleDivisionModel)
     XMLfile.printDocument(output)
 
 

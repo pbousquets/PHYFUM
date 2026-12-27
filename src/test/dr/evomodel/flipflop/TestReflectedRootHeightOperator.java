@@ -184,7 +184,7 @@ public class TestReflectedRootHeightOperator extends TestCase {
                 new StrictClockCenancestorBranchRates(new Parameter.Default(1.0)),
                 new FlipFlopErrorModel(taxa, new Taxa(), cells, new Parameter.Default(0.05),
                         new Parameter.Default(0.95), new Parameter.Default(30.0)),
-                height, stem, new GeneralFrequencyModel(type, new double[]{0.5, 0, 0, 0, 0, 0.5}),
+                height, stem, new GeneralFrequencyModel(type, new double[]{0.5, 0, 0, 0, 0, 0.5}), "identity",
                 false, false, true, true, false, true);
         RandomWalkOperator operator = operator(tree, 2.5);
         MathUtils.setSeed(45678);

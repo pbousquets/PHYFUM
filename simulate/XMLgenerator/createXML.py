@@ -5,6 +5,7 @@ from yattag import Doc
 from yattag import indent
 
 from readInputMethylation import readMethylation
+from divisionModelOperators import division_model_operators
 
 
 class createXML:
@@ -53,6 +54,7 @@ class createXML:
         mle_steps: int = 100,
         mle_iterations: int = None,
         mle_sampling: int = None,
+        sampleDivisionModel: bool = False,
     ) -> None:
         with self.tag("beast"):
 
@@ -143,7 +145,8 @@ class createXML:
                     self.doc.stag("parameter", id="cenancestor.frequencies", value="1")
 
             self.newSection("The cenancestor treelikelihood")
-            with self.tag("cenancestorTreeLikelihood", id="treeLikelihood", useAmbiguities="false", heightRules="true"):
+            likelihood = "modelAveragingCenancestorTreeLikelihood" if sampleDivisionModel else "cenancestorTreeLikelihood"
+            with self.tag(likelihood, id="treeLikelihood", useAmbiguities="false", heightRules="true"):
                 self.doc.stag("alignment", idref="alignment")
                 self.doc.stag("treeModel", idref="treeModel")
                 self.doc.stag("siteModel", idref="siteModel")
@@ -153,6 +156,10 @@ class createXML:
                     self.doc.stag("parameter", id="luca_height", value=f"{self.age}")
                 with self.tag("cenancestorBranch"):
                     self.doc.stag("parameter", id="luca_branch", value=f"{self.lucaBranch}", upper=f"{self.age}", lower="0.0")
+                if sampleDivisionModel:
+                    self.newSection("0 = Cloning, 1 = Budding, 2 = Double-split, 3 = Split-double", addNewline=False)
+                    with self.tag("divisionModel"):
+                        self.doc.stag("parameter", id="divisionModel", value="0", lower="0", upper="3")
                 self.doc.stag("strictClockCenancestorBranchRates", idref="branchRates")
 
             self.newSection("Set the operators")
@@ -218,6 +225,9 @@ class createXML:
                         self.doc.stag("parameter", idref="treeModel.allInternalNodeHeights")
                         # self.doc.stag("parameter", idref="luca_height")
 
+                if sampleDivisionModel:
+                    self.doc.asis(division_model_operators("treeLikelihood"))
+
             self.newSection("Define MCMC")
             with self.tag("mcmc", id="mcmc", chainLength=f"{iterations}", autoOptimize="true", operatorAnalysis=f"{output}.ops"):
                 with self.tag("posterior", id="posterior"):
@@ -243,6 +253,10 @@ class createXML:
                             with self.tag("halfNormalPrior", mean="0.0", stdev="0.05"):
                                 self.doc.stag("parameter", idref=f"flipflop.{rate}")
 
+                        if sampleDivisionModel:
+                            with self.tag("divisionModelPrior", weights="1.0 1.0 1.0 1.0"):
+                                self.doc.stag("parameter", idref="divisionModel")
+
                         if mle:
                             with self.tag("gammaPrior", shape="2.0", scale="3.0", offset="1.0"):
                                 self.doc.stag("parameter", idref="alignment.stemCells")
@@ -263,7 +277,7 @@ class createXML:
                             self.doc.stag("parameter", idref="luca_branch")
 
                     with self.tag("likelihood", id="likelihood"):
-                        self.doc.stag("cenancestorTreeLikelihood", idref="treeLikelihood")
+                        self.doc.stag(likelihood, idref="treeLikelihood")
 
                 self.doc.stag("operators", idref="operators")
 
@@ -275,6 +289,8 @@ class createXML:
                         self.doc.stag("prior", idref="prior")
                     with self.tag("column", label="Likelihood", dp="4", width="12"):
                         self.doc.stag("likelihood", idref="likelihood")
+                    if sampleDivisionModel:
+                        self.doc.stag("parameter", idref="divisionModel")
 
                 self.newSection("write log to file")
                 with self.tag("log", id="filelog", logEvery=f"{sampling}", fileName=f"{output}.log", overwrite="false"):
@@ -289,6 +305,8 @@ class createXML:
                     self.doc.stag("parameter", idref="flipflop.lambda")
                     for rate in self.extraRates:
                         self.doc.stag("parameter", idref=f"flipflop.{rate}")
+                    if sampleDivisionModel:
+                        self.doc.stag("parameter", idref="divisionModel")
                     self.doc.stag("parameter", idref="alignment.stemCells")
                     self.doc.stag("parameter", idref="treeModel.rootHeight")
                     self.doc.stag("parameter", idref="luca_height")
