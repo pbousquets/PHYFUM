@@ -8,6 +8,8 @@
 
 **A few cases explain most of the accuracy difference between samplers.** Among 494 datasets passing both screens, MC3 made eight more correct calls. Seven came from datasets where each sampler recorded only one model and the two samplers completely disagreed. The original five such cases were the ones also eligible for the three-method comparison. All seven passed both screens, so they explain none of the 39 additional passes.
 
+**When Cloning generated the data, MC3 usually reconstructed the tree and rates about as accurately as fixing Cloning.** Across 150 datasets, the median paired change in normalized weighted RF distance was −0.00015 with MC3 and +0.00002 with MCMC. An increase above 0.05 in tree distance or 10 percentage points in any rate's absolute percentage error occurred once with MC3 and nine times with MCMC. The usual screen caught the MC3 case and six of the nine MCMC cases. The three remaining MCMC runs recorded the same incorrect model in both seeds throughout the retained samples.
+
 **With six cells, the most promising move changes the model, all four internal heights and λ together.** Across 168 close Cloning/Double-split and Double-split/Split-double comparisons, mean predicted acceptance rose from 20.1% for a model change alone to 56.3% with the height shift and 66.0% with both adjustments. The sampled traces confirmed similar λ and stem shifts. A small replay from actual MCMC states gave 41–100% conditional acceptance toward the MC3 model in the four eligible severe disagreements. Measuring gains in switching, ESS per unit cost or accuracy requires runs with the operator.
 
 **At three cells, the predicted λ multiplier worked well for Cloning → Double-split and poorly for Double-split → Split-double.** For the latter pair, the calculation based on two stem cells sharing a parent overestimated both the λ reduction and the height shift. In the 11 primary comparisons of this pair, the extrapolated move gave 15.3% mean conditional acceptance versus 59.6% using the six-cell coefficients unchanged. Cloning or Budding generated all 11 datasets.
@@ -319,6 +321,95 @@ We compared pooled topology frequencies between samplers and reconstructed the f
 | 7 | 0.399 → 0.555 | 0 | −1.84 | −0.98 | +1.54 | −0.36 |
 
 In cases 1, 2 and 3 several ages shifted by similar amounts, consistent with translating the internal nodes together. Only case 2 had a different most frequent rooted topology across samplers. In case 5, a uniform translation would miss the much larger shifts in the two oldest ages. The problem extends to the relative durations of internal branches.
+
+## Reconstruction accuracy when Cloning generated the data
+
+**The main cost of sampling was occasional large errors in λ and the tree, especially with ordinary MCMC.** MC3 gave similar accuracy to fixing Cloning on most datasets, including many where another model had the most posterior support.
+
+### What did each analysis recover?
+
+We matched the fixed Cloning fit (`Sidentity_Eidentity`) and both sampled fits to each of the 150 Cloning simulations by all eleven input fields. These span 50 rate triples, three replicates each, S = 6 and five tips. We kept every fit for the main comparison, including convergence failures. The fixed comparator used the correct model regardless of its SS support. For each sampler we used the reconstruction pooled over the sampled division models, without conditioning on a winning model.
+
+We used `wRFdist` from each summary, the normalized rooted weighted Robinson–Foulds distance between the true tree and the maximum clade credibility (MCC) tree with mean node heights. The detailed `normalized.wRF` series summarizes individual posterior trees and answers a different question. For each of λ, μ and γ we used `100 × abs(rr)` from the detailed table. We verified all 1,350 entries against `100 × |posterior mean / simulated rate − 1|`. We averaged these three errors with equal weight within each dataset. We excluded nuisance parameters from this average.
+
+The fixed analysis started three chains. Comparing the archived chain means with the exports showed that the fixed rate summaries pooled all three chains on 118 datasets and two selected chains on 32. Each sampler used two independent jobs. The computing budgets and chain selection differed, so the differences between workflows include Monte Carlo variability as well as model uncertainty.
+
+| Error | Fixed median | MCMC median | MC3 median | Median change, MCMC | Median change, MC3 |
+|---|---:|---:|---:|---:|---:|
+| Tree wRFdist | 0.03931 | 0.03803 | 0.03562 | +0.00002 | −0.00015 |
+| λ | 6.14% | 6.01% | 5.52% | +0.189 pp | +0.033 pp |
+| μ | 5.61% | 5.21% | 5.14% | −0.0004 pp | −0.0034 pp |
+| γ | 4.28% | 4.10% | 4.04% | +0.0003 pp | −0.0346 pp |
+| Average of the three rate errors | 5.04% | 4.95% | 4.84% | +0.084 pp | +0.023 pp |
+
+We subtracted the fixed error from the sampled error **within each dataset** before summarizing the change. Positive changes mean less accuracy. Rate differences use percentage points (pp). The median change can differ from the difference between medians. For instance, MC3 had a lower median λ error across the grid, yet λ error increased in 82 pairs and decreased in 68.
+
+![Paired reconstruction errors for all 150 Cloning simulations under MCMC and MC3](division-model-cloning-accuracy.png)
+
+Both axes use the same square-root scale. Each panel shows all 150 pairs. Purple marks a flagged fixed fit, including Case 1, even when the sampler also failed. Orange marks a sampler failure with an unflagged fixed fit. Rings mark pairs where the two sampled seeds recorded only one model and it was incorrect.
+
+Following `4paramTest/scripts/sim2Comparison.R`, we ran two-sided paired Wilcoxon signed-rank tests and fitted descriptive regressions of sampled on fixed error. We retained large errors to measure the risk of a poor reconstruction. Across the eight comparisons of the tree and three rates with the two samplers, the smallest unadjusted P was 0.065 and the smallest Holm-adjusted P was 0.519. These tests do not establish equivalence. Using posterior medians instead of means gave similar median absolute errors for λ (6.04%, 6.06% and 5.66% for fixed, MCMC and MC3). With posterior means, median signed λ errors were −2.77%, −4.09% and −3.16%, respectively.
+
+### How often did sampling materially worsen a reconstruction?
+
+To show how the answer depends on tolerance, we counted a dataset once if the increase in wRFdist exceeded the tree cutoff **or** if the increase in absolute percentage error for **any individual rate** exceeded the rate cutoff. For example, a λ error rising from 5% to 16% costs 11 pp, even if μ improved. These thresholds illustrate effect sizes on this grid. They are not validated decision rules.
+
+| Tree cutoff | Rate cutoff | MCMC tree | MCMC any rate | MCMC either | MC3 tree | MC3 any rate | MC3 either |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 0.02 | 5 pp | 18 | 12 | 21/150 (14.0%) | 7 | 3 | 8/150 (5.3%) |
+| 0.05 | 10 pp | 7 | 8 | **9/150 (6.0%)** | 1 | 1 | **1/150 (0.7%)** |
+| 0.10 | 20 pp | 6 | 6 | 7/150 (4.7%) | 1 | 0 | 1/150 (0.7%) |
+
+At the middle cutoffs every rate loss involved λ. One MCMC run also exceeded the cutoff for both μ and γ. The 95th percentiles of the paired increases for MCMC and MC3 were 0.0385 and 0.0184 for wRFdist, 9.98 and 3.89 pp for λ, 0.86 and 0.53 pp for μ, and 0.75 and 0.45 pp for γ.
+
+**Much of the risk came from the highest rate ratios.** At μ/λ = 0.10 and γ/λ = 0.125, MCMC crossed the middle cutoffs on 7/15 datasets and MC3 on 1/15. On the other 135, the counts were 2 and 0. Even with Cloning fixed, the high-ratio group had median wRFdist 0.324 and median λ error 40.0%. Similar performance can mean that all three reconstructions are poor.
+
+The largest MCMC loss was at λ = 1.25, μ = 0.125, γ = 0.15625, replicate 1. Both seeds recorded only Budding. Tree distance rose from 0.313 to 0.975 and λ error from 46.3% to 99.6%. The single MC3 loss occurred at λ = 0.75, μ = 0.075, γ = 0.09375, replicate 1, where MCMC also lost accuracy. MC3 assigned 76.2% of its draws to Cloning, yet tree distance rose from 0.357 to 0.545 and λ error from 14.6% to 28.0%. Both extreme examples failed the sampled-fit screen.
+
+### Could the diagnostics have identified the losses?
+
+We used the same R̂ ≤ 1.05 and bulk ESS ≥ 200 screen as above. Here the fixed screen checks only the Cloning fit. The 103 datasets passing all three checks differ from the 98 eligible for the model recovery comparison, which required three additional fixed fits.
+
+| Datasets retained | MCMC losses at 0.05 or 10 pp | MC3 losses at 0.05 or 10 pp |
+|---|---:|---:|
+| Sampled fit failed | 6/29 | 1/18 |
+| Sampled fit passed | 3/121 | 0/132 |
+| Sampled fit and fixed Cloning passed | 3/111 | 0/120 |
+| All three reconstructions passed | 2/103 | 0/103 |
+| Another model strictly more frequent than Cloning | 8/55 | 0/41 |
+| Both seeds recorded only the same incorrect model | 4/11 | 0/1 |
+
+The last two rows include failed runs. A wrong call often cost little. Among the 41 MC3 datasets with another model ahead of Cloning, the median changes were +0.00082 in wRFdist and +1.24 pp in λ error. In the 132 passing MC3 runs, the largest increases were 0.0386 for the tree and 7.15 pp across the three rates. The sample is too small to rule out rare failures above the middle cutoffs.
+
+**All three MCMC losses that passed the screen were among the ten passing runs where both seeds recorded only one incorrect model.** Two seeds agreeing on one model can reflect either strong support or failure to explore alternatives. Without knowing the truth, the observable warning is that both seeds retained only the same model. This happened in 31 passing MCMC runs and 35 passing MC3 runs. In a consequential analysis, those cases warrant a check from a different starting model.
+
+| Passing MCMC run (λ, μ, γ, replicate) | Only model recorded | wRFdist, fixed → MCMC | λ error, fixed → MCMC |
+|---|---|---:|---:|
+| 0.50, 0.00288, 0.00322, 3 | Double-split | 0.010 → 0.069 | 5.50% → 3.40% |
+| 0.50, 0.05000, 0.06250, 3 | Double-split | 0.099 → 0.104 | 1.51% → 14.47% |
+| 0.75, 0.07500, 0.09375, 3 | Budding | 0.085 → 0.101 | 22.20% → 44.42% |
+
+Two saved sampled MCC trees had a negative branch length, one per sampler. Both failed their screens. We kept their original distances in the main results. Omitting each affected pair from its own comparison gave 8/149 MCMC and 1/149 MC3 losses.
+
+### How much does the fixed baseline matter?
+
+Across all 150 simulations the mean of the three absolute percentage errors was 12.88% for fixed Cloning, 9.56% for MCMC and 8.75% for MC3. **The apparent advantage came from 13 poor fixed fits.** Twelve failed the screen. Case 1 above passed, but the trace check showed the fixed chains had agreed in a low-likelihood region. Across these 13 datasets the mean rate error was 53.82% with Cloning fixed, 4.56% with MCMC and 4.67% with MC3.
+
+We therefore also compared the 137 datasets whose fixed fit passed and was outside Case 1. We retained every corresponding sampled fit, including all nine MCMC losses and the MC3 loss. This deliberately gives fixed Cloning a more favorable comparison. To assess sensitivity to the particular rate settings, we resampled the 49 represented triples with replacement 5,000 times, retaining all eligible replicates and using the same resample for both methods. Brackets show the 2.5th and 97.5th percentiles of the resampled mean paired changes. They describe variation across the tested grid.
+
+| Error, 137 datasets | Fixed mean | Mean change, MCMC [95% range] | Mean change, MC3 [95% range] |
+|---|---:|---:|---:|
+| Tree wRFdist | 0.0730 | +0.0141 [−0.0001, +0.0330] | −0.0027 [−0.0068, +0.0019] |
+| λ | 9.46% | +2.28 pp [+0.80, +4.22] | +0.34 pp [−0.01, +0.73] |
+| μ | 9.25% | +0.38 pp [−0.14, +1.23] | +0.04 pp [−0.01, +0.11] |
+| γ | 8.29% | +0.43 pp [−0.07, +1.26] | +0.04 pp [−0.01, +0.10] |
+| Average of the three rate errors | 9.00% | +1.03 pp [+0.28, +2.05] | +0.14 pp [+0.02, +0.28] |
+
+The same cutoffs also identify large improvements. Each sampler reduced wRFdist by more than 0.05 on six of these 137 datasets. Neither reduced an individual rate error by more than 10 pp on this subset. Both did so on all 13 flagged fixed fits.
+
+Requiring both sampled fits to pass as well left 102 datasets. Mean excess λ error fell to 0.66 pp for MCMC and 0.19 pp for MC3. Mean excess error averaged across the three rates fell to 0.22 and 0.07 pp, respectively.
+
+**For these six-cell simulations, MC3 looks worth using when the division mechanism is uncertain and the extra computation is affordable.** Most of the additional downside of ordinary MCMC involved λ or the tree. These empirical frequencies weight the simulation grid equally and cannot give the risk for a specific biological dataset. The original operator provides a baseline. Improved exploration could reduce losses from getting stuck, but model uncertainty can still affect reconstruction even with perfect mixing. The new operator will need its own comparison.
 
 ## Parameter shifts and an operator to test
 
@@ -649,6 +740,31 @@ The ancestry calculation explains why a large change might seem plausible at thr
 The traces establish how often the recorded model changed and how well its posterior probability was estimated in the regions the chains visited. The open question is whether the proposed move improves exploration in a live chain. After migration, compare the current selector, the height translation and the joint move on matched inputs. Record proposed and accepted model changes separately from self-proposals and temperature exchanges, including the direction of each change. Compare indicator ESS per CPU-hour, model recovery and severe disagreements, keeping all four models reachable. The existing results provide a baseline for that experiment.
 
 ## Reproduction
+
+### Cloning reconstruction accuracy
+
+Run the [Cloning comparison](../../simulate/analysisScripts/divisionModelComparison/runCloningAccuracy.R) independently from the PHYFUM repository root. It reads the existing CSV exports directly. No archive mount, trace processing, distance calculation or PHYFUM run is needed.
+
+```bash
+study_root="$HOME/Documents/Ciencia/Postdoc/projects/flipFlop"
+results_dir="$(mktemp -d)"
+Rscript --vanilla simulate/analysisScripts/divisionModelComparison/runCloningAccuracy.R \
+    "$study_root" "$results_dir"
+```
+
+The driver uses `divisionModels/analyses/all_Sidentity_Eidentity_{Summary,Detailed}.csv` and the per-run `_summary.csv`, `_detailed.csv` and `_divisionModel.csv` files under `sampleDivisionModelTest/analysis_{MCMC,MC3}/analysis_Sidentity_EdivisionModelAveraged/`. It reads available `_MCC.tree` files only to flag negative edges. The main results use the saved `wRFdist` throughout. The earlier check of the fixed chain lists and means used the mounted archive and is separate from this comparison.
+
+The [reconstruction functions](../../simulate/analysisScripts/divisionModelComparison/reconstruction.R) write the following files under `$results_dir/cloning-accuracy`.
+
+| Files | Contents |
+|---|---|
+| `scores.csv`, `rates.csv`, `rate-summary.csv` | Per-fit errors and diagnostics, individual estimates and truths, signed errors and sensitivity to posterior medians |
+| `paired.csv`, `large-losses.csv` | Each sampled fit beside its fixed reference, including model support and within-dataset changes, and the subset crossing the middle cutoffs |
+| `errors.csv`, `tests.csv`, `grid-intervals.csv` | Error distributions, regressions and signed-rank tests, and paired changes resampled by rate triple |
+| `risk.csv` | Counts of losses and gains by cutoff, convergence screen, rate group and selector behavior |
+| `division-model-cloning-accuracy.png`, `versions.txt` | Paired scatterplots and R session information |
+
+In these files `allPass` requires all three fits to pass. `fixedScreened` requires only fixed Cloning to pass and omits Case 1. `screenedAll` removes Case 1 from `allPass`. A positive `Diff` is an increase in error. `largestIncrease` takes the maximum of the three paired rate changes. `maximumDiff` compares the worst rate errors, which can involve different rates in the two fits.
 
 ### Sampled-model trajectories
 
